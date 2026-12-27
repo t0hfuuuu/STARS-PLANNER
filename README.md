@@ -4,7 +4,7 @@ Plan your NTU timetable before STARS opens. Type your course codes, say when you
 
 Made by a student, for NTU students. Not run by NTU, and not connected to STARS.
 
-**Use it here: https://t0hfuuuu.github.io/stars-planner/**
+**Use it here: https://t0hfuuuu.github.io/STARS-PLANNER/**
 
 ## How students use it
 
