@@ -68,7 +68,7 @@ function AdminPage() {
   };
 
   return html`<div class="pg p-profile p-admin">
-    <${Top} page="admin" />
+    <${AdminTop} />
     ${open
       ? html`<${AdminPerson} key=${open.uid} person=${open} message=${help.find((m) => m.uid === open.uid)} live=${!backup} onBack=${() => show(null)} onDone=${finished} onDeleted=${forget} />`
       : html`<main class="w">
@@ -320,3 +320,75 @@ function AdminPerson({ person, message, live, onBack, onDone, onDeleted }) {
     </dialog>`}
   </main>`;
 }
+
+
+// ---- Opening the page ----
+
+const logOutHere = () => Account.logOut();
+const AdminTop = () => html`<header class="top">
+  <div class="w">
+    <${Logo} to="home" />
+    <nav aria-label="Main">
+      <a href="#/home">Planner</a>
+      ${Account.signedIn && html`<button type="button" class="u" onClick=${logOutHere}>Log out</button>`}
+    </nav>
+  </div>
+</header>`;
+
+function AdminLogin() {
+  const [email, setEmail] = useState(''),
+    [password, setPassword] = useState('');
+  const { busy, problem, setProblem, run } = useAction();
+  const submit = (e) => {
+    e.preventDefault();
+    const bad = checkEmail(email.trim()) || (password ? '' : 'Type your password.');
+    if (bad) return setProblem(bad);
+    run(async () => {
+      await Account.logIn(email.trim().toLowerCase(), password);
+      Store.tell();
+    });
+  };
+  return html`<form class="bx" onSubmit=${submit} novalidate>
+    <div class="hh2"><h1 tabindex="-1">Admin log in</h1><p class="t2">Only for the student who runs this site.</p></div>
+    <div class="f">
+      <label for="email">School email</label>
+      <input id="email" type="email" autocomplete="email" value=${email} onInput=${(e) => setEmail(e.target.value)} />
+    </div>
+    <${PasswordBox} id="pw" label="Index planner password" autocomplete="current-password" value=${password} onInput=${setPassword} />
+    <${Problem} text=${problem} />
+    <div>
+      <button type="submit" class="b go big" disabled=${busy}>${busy ? 'Logging in' : 'Log in'}</button>
+      <div class="lk"><a class="u" href="#/forgot">I forgot my password</a><a class="u" href="#/home">Go to the planner</a></div>
+    </div>
+  </form>`;
+}
+
+// Shown instead of the admin page to everyone who isn't an admin.
+const AdminClosed = ({ title, text }) => html`<div class="bx">
+  <div class="hh2"><h1 tabindex="-1">${title}</h1><p class="t2">${text}</p></div>
+  <div class="lk">
+    <a class="b go big" href="#/home">Go to the planner</a>
+    ${Account.user && html`<button type="button" class="u" onClick=${logOutHere}>Use another account</button>`}
+  </div>
+</div>`;
+
+function AdminApp() {
+  useStore();
+  if (!Account.ready) return html`<p class="load" role="status">Opening the admin page</p>`;
+  if (Account.admin || typeof ADMIN_SAMPLE !== 'undefined') return html`<${AdminPage} />`;
+  const inside = !Account.on
+    ? html`<${AdminClosed} title="Admin isn't open yet" text=${firebaseConfig ? "Log in isn't working right now. Try again later." : 'Accounts are turned off, so there are no students to show.'} />`
+    : !Account.user
+      ? html`<${AdminLogin} />`
+      : Account.signedIn
+        ? html`<${AdminClosed} title="You can't open this page" text="This account isn't an admin." />`
+        : html`<${AdminClosed} title="Confirm your email first" text="Open the link we emailed you, then log in here again." />`;
+  return html`<${AccountPage} name="login" say="Admin" small=${MADE_BY}>${inside}<//>`;
+}
+
+// Links such as #/home belong to the planner, so send them there.
+addEventListener('hashchange', () => location.hash.startsWith('#/') && location.replace('./' + location.hash));
+
+Store.start();
+render(html`<${AdminApp} />`, document.getElementById('app'));
+Account.start();
