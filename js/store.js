@@ -1,0 +1,156 @@
+// Keeps everything the student has entered, and saves it after each change.
+// Without an account it is saved in this browser. account.js adds saving online.
+
+const SAVE_KEY = 'index-planner-2',
+  OLD_KEY = 'index-planner-classes'; // no longer used
+
+const blankState = () => ({
+  v: 2,
+  about: null, // { degree, college, year, intake, join }
+  audit: { mode: 'none', rows: {}, updated: '' }, // mode: 'audit' (real numbers), 'estimate' or 'none'
+  taken: [], // courses passed: { code, name, au, cat }
+  now: [], // courses registered this semester
+  exempt: [], // { cat, name, au }
+  setUp: false,
+  plan: {
+    semester: '',
+    sample: false,
+    courses: [], // courses in the planner, with a copy of their indexes
+    blocked: [], // times to keep free: { d, s, e }
+    skipOneOffs: false,
+    mode: 'pack',
+    full: {}, // index numbers marked as full, by course
+    saved: null, // { got: { SC2001: '10211' }, when }
+  },
+});
+
+// Class times are saved as short lists to keep the saved copy small. Each class is written once,
+// and an index just says which classes it has.
+function packCourse(c) {
+  const slots = [],
+    seen = new Map();
+  const idx = c.idx.map((x) => [
+    x.no,
+    x.slots.map((s) => {
+      const short = [s.kind, s.d, s.s, s.e, s.w, s.c, s.v],
+        key = short.join('|');
+      if (!seen.has(key)) seen.set(key, slots.push(short) - 1);
+      return seen.get(key);
+    }),
+  ]);
+  return { ...c, slots, idx };
+}
+function unpackCourse({ slots, ...c }) {
+  const open = ([kind, d, s, e, w, cc, v]) => ({ kind, d, s, e, w, c: cc, v });
+  const all = (slots || []).map(open);
+  // Copies saved before 27 December 2026 have the classes written out inside each index.
+  return { ...c, idx: c.idx.map(([no, which]) => ({ no, slots: which.map((x) => (typeof x === 'number' ? all[x] : open(x))) })) };
+}
+
+function packState(state) {
+  return JSON.stringify({ ...state, plan: { ...state.plan, courses: state.plan.courses.map(packCourse) } });
+}
+
+// Checks saved data before using it, so a damaged or edited copy can't break the page.
+function unpackState(saved) {
+  try {
+    const raw = typeof saved === 'string' ? JSON.parse(saved) : saved;
+    if (!raw || raw.v !== 2) return null;
+    const clean = blankState(),
+      isList = Array.isArray;
+    const text = (x, most = 200) => (typeof x === 'string' ? x.slice(0, most) : '');
+    const course = (c) => c && typeof c.code === 'string' && Number.isFinite(c.au);
+    const plain = (c) => ({ code: text(c.code, 12), name: text(c.name), au: c.au, cat: category(c.cat).k });
+    for (const key of ['taken', 'now']) if (isList(raw[key])) clean[key] = raw[key].filter(course).map(plain);
+    if (isList(raw.exempt))
+      clean.exempt = raw.exempt.filter((c) => c && Number.isFinite(c.au)).map((c) => ({ cat: category(c.cat).k, name: text(c.name), au: c.au }));
+    if (raw.about && typeof raw.about.degree === 'string')
+      clean.about = {
+        degree: text(raw.about.degree, 100),
+        college: text(raw.about.college),
+        year: Number(raw.about.year) || 1,
+        intake: Number(raw.about.intake) || new Date().getFullYear(),
+        join: text(raw.about.join),
+      };
+    if (raw.audit && raw.audit.rows && typeof raw.audit.rows === 'object')
+      clean.audit = {
+        mode: ['audit', 'estimate'].includes(raw.audit.mode) ? raw.audit.mode : 'none',
+        updated: text(raw.audit.updated, 40),
+        rows: Object.fromEntries(Object.entries(raw.audit.rows).filter(([, row]) => row && typeof row === 'object')),
+      };
+    clean.setUp = raw.setUp === true;
+    if (raw.plan && isList(raw.plan.courses))
+      clean.plan = {
+        ...clean.plan,
+        ...raw.plan,
+        blocked: isList(raw.plan.blocked) ? raw.plan.blocked.filter((b) => b.d >= 0 && b.d < 7 && b.s < b.e) : [],
+        mode: raw.plan.mode === 'even' ? 'even' : 'pack',
+        full: raw.plan.full || {},
+        courses: raw.plan.courses.filter(course).filter((c) => c.on !== false).map((c) => ({ ...unpackCourse(c), ...plain(c), on: true })),
+        saved: raw.plan.saved && raw.plan.saved.got ? raw.plan.saved : null,
+        semester: text(raw.plan.semester, 40),
+      };
+    return clean;
+  } catch {
+    return null;
+  }
+}
+
+const disk = {
+  read(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  write(key, text) {
+    try {
+      localStorage.setItem(key, text);
+      return true;
+    } catch {
+      return false; // private window, or full
+    }
+  },
+  remove(key) {
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+  },
+};
+
+const Store = {
+  state: blankState(),
+  listeners: new Set(),
+  changes: 0,
+  online: null, // account.js puts its save function here
+  canSave: true,
+
+  start() {
+    this.state = unpackState(disk.read(SAVE_KEY)) || blankState();
+    disk.remove(OLD_KEY);
+  },
+  tell() {
+    this.changes++;
+    this.listeners.forEach((f) => f());
+  },
+  set(change) {
+    this.state = { ...this.state, ...(typeof change === 'function' ? change(this.state) : change) };
+    if (this.online) this.online();
+    else this.canSave = disk.write(SAVE_KEY, packState(this.state));
+    this.tell();
+  },
+  setPlan(change) {
+    this.set((s) => ({ plan: { ...s.plan, ...(typeof change === 'function' ? change(s.plan) : change) } }));
+  },
+  // Swaps in a whole saved copy, for example after logging in.
+  open(state) {
+    this.state = state || blankState();
+    this.tell();
+  },
+  clearBrowser() {
+    disk.remove(SAVE_KEY);
+  },
+};
+
+if (typeof module !== 'undefined') module.exports = { blankState, packState, unpackState, packCourse, unpackCourse, Store };
