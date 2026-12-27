@@ -14,7 +14,6 @@ const PAGES = {
   planner: [Planner, 'Planner'],
   profile: [Profile, 'My profile'],
   privacy: [Privacy, 'Privacy notice'],
-  admin: [AdminPage, 'Admin'],
 };
 const ACCOUNT_PAGES = ['signup', 'verify', 'login', 'forgot'];
 
@@ -22,11 +21,10 @@ function currentPage() {
   const [page, step] = location.hash.replace(/^#\/?/, '').split('/');
   let name = PAGES[page] ? page : '';
   if (!name) name = Store.state.setUp ? 'home' : 'welcome';
-  if (name === 'admin' && !isAdminHere()) name = Store.state.setUp ? 'home' : 'welcome';
   if (ACCOUNT_PAGES.includes(name)) {
     if (!Account.on) name = Store.state.setUp ? 'home' : 'about';
     else if (Account.signedIn) name = Store.state.setUp ? 'home' : 'about';
-  } else if (!['welcome', 'privacy', 'admin'].includes(name) && Account.on && !Account.signedIn && !Account.guest && !Store.state.setUp && !Store.state.plan.courses.length) {
+  } else if (!['welcome', 'privacy'].includes(name) && Account.on && !Account.signedIn && !Account.guest && !Store.state.setUp && !Store.state.plan.courses.length) {
     name = 'login'; // with accounts on, new visitors log in or choose to go on without one
   }
   return { name, step: step === 'week' ? 'week' : 'pick' };
