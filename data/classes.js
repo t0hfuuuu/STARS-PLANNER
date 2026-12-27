@@ -1,7 +1,7 @@
 // Made by tools/get-classes.js from NTU's Class Schedule. Don't edit this by hand.
 var NTU_CLASSES = {
 "semester": "AY2026 Semester 2",
-"checked": "2026-12-27T10:35:25.921Z",
+"checked": "2026-12-27T21:50:47.541Z",
 "courses": [
 ["AAA08B","Fashion & Design: Wearable Art as a Second Skin",3,1,[],"Details - refer to https://www.ntu.edu.sg/nie/vpa-electives",[["LEC",3,870,1040,16382,16382,"NIE7-02-07"]],[["39600",[0]]]],
 ["AAA08C","Expressive Drawing: Developing Personal Approach & Style",3,1,[],"Details - refer to https://www.ntu.edu.sg/nie/vpa-electives",[["LEC",0,570,740,16382,16382,"NIE3-B2-01"]],[["39601",[0]]]],
