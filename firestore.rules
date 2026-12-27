@@ -1,0 +1,74 @@
+// Who can open what. Firebase checks these rules on its own servers, so a student
+// can't get around them by changing the website's code.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // A confirmed NTU student email
+    function isStudent() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower().matches('[^@]+@e[.]ntu[.]edu[.]sg');
+    }
+    function isOwner(uid) {
+      return isStudent() && request.auth.uid == uid;
+    }
+    // An admin is someone whose User UID is listed in "admins".
+    function isAdmin() {
+      return isStudent() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // You add admins by hand in the Firebase console. The website can never add one.
+    match /admins/{uid} {
+      allow get: if isOwner(uid);
+    }
+
+    // Each student's courses, AU and plans
+    match /users/{uid} {
+      function isValid() {
+        return request.resource.data.keys().hasOnly(['state', 'rev'])
+          && request.resource.data.state is string
+          && request.resource.data.state.size() < 300000
+          && request.resource.data.rev is int;
+      }
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(uid) && isValid() && request.resource.data.rev == 1;
+      allow update: if isOwner(uid) && isValid() && request.resource.data.rev == resource.data.rev + 1;
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
+    // A short card per student, so the admin page can list people without opening their profiles
+    match /people/{uid} {
+      function isValid() {
+        return request.resource.data.keys().hasOnly(['email', 'degree', 'year', 'agreed', 'created', 'seen'])
+          && request.resource.data.keys().hasAll(['email', 'degree', 'year', 'agreed', 'created', 'seen'])
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.degree is string && request.resource.data.degree.size() <= 100
+          && request.resource.data.year is int && request.resource.data.year >= 0 && request.resource.data.year <= 9
+          && request.resource.data.agreed is string && request.resource.data.agreed.size() <= 20
+          && request.resource.data.seen == request.time;
+      }
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(uid) && isValid() && request.resource.data.created == request.time;
+      allow update: if isOwner(uid) && isValid() && request.resource.data.created == resource.data.created;
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
+    // One open message per student to the admin
+    match /help/{uid} {
+      function isValid() {
+        return request.resource.data.keys().hasOnly(['email', 'text', 'when'])
+          && request.resource.data.keys().hasAll(['email', 'text', 'when'])
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+          && request.resource.data.when == request.time;
+      }
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isOwner(uid) && isValid();
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+  }
+}
