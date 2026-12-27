@@ -63,12 +63,11 @@ const MENU = [
   ['planner', 'Planner'],
   ['profile', 'My profile'],
 ];
-const isAdminHere = () => Account.admin || typeof ADMIN_SAMPLE !== 'undefined';
 const Top = ({ page }) => html`<header class="top">
   <div class="w">
     <${Logo} to="home" />
     <nav aria-label="Main">
-      ${[...MENU, ...(isAdminHere() ? [['admin', 'Admin']] : [])].map(([id, name]) => html`<a href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}>${name}</a>`)}
+            ${MENU.map(([id, name]) => html`<a href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}>${name}</a>`)}
     </nav>
   </div>
 </header>`;
