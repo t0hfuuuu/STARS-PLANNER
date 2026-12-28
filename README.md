@@ -15,8 +15,8 @@ Made by a student, for NTU students. Not run by NTU, and not connected to STARS.
 
 ## What it can't do
 
-- It can't see vacancies, because those are inside STARS. Students can mark an index as full.
-- It doesn't check exam dates.
+- It doesn't show vacancies, because it's for planning before registration opens. Students can mark an index as full.
+- It warns about exams at the same time, but NTU can still change exam dates.
 - It knows the AU needed for only some degrees. A student's own degree audit always wins.
 - Class times are checked once a day. NTU can change them in between.
 
@@ -37,7 +37,7 @@ The website already has every class for AY2026 Semester 2, copied from NTU on 27
 
 If it fails, the website keeps the classes it had, and GitHub emails you. The usual reason would be NTU changing its page, which means `tools/get-classes.js` needs a fix. When NTU switches to a new semester, the update follows it.
 
-The tool makes about ten slow searches a day on NTU's public Class Schedule page. It needs no log-in. NTU hasn't approved it, so if NTU asks you to stop, delete `.github/workflows/classes.yml`.
+The tool makes about ten slow searches a day on NTU's public Class Schedule page, and two on its public Exam Timetable page. It needs no log-in. NTU hasn't approved it, so if NTU asks you to stop, delete `.github/workflows/classes.yml`.
 
 ## Turn on accounts
 
@@ -62,7 +62,7 @@ In step 7, replace only the word `null`. Keep the `contactEmail` line and put an
 2. In Firebase, open **Authentication**, **Users**. Copy the **User UID** next to your email.
 3. Open **Firestore Database**, **Data** and press **Start collection**. Name it `admins`.
 4. For **Document ID**, paste your User UID. Add one field, such as `role` with the value `admin`, and save.
-5. Reload the website. **Admin** is now in the menu.
+5. Open https://t0hfuuuu.github.io/STARS-PLANNER/admin.html and log in. Bookmark it, because the planner doesn't link to it.
 
 Only you can add an admin, because the website isn't allowed to write to `admins`. To remove one, delete that document.
 
@@ -73,16 +73,16 @@ Turn on 2-step verification for the Google account that owns the Firebase projec
 The access rules haven't been run on a real Firebase project yet, so do this once:
 
 1. Make a second account with a friend's school email, with their permission.
-2. Logged in as them, check that **Admin** isn't in the menu and that adding `#/admin` to the address doesn't open it.
+2. Logged in as them, open `admin.html`. It must say "You can't open this page".
 3. In Firestore, **Rules**, open the **Rules Playground**. Simulate a `get` on `/users/YOUR-UID` as an authenticated user with a different UID, `email_verified` set to true and an `@e.ntu.edu.sg` email. It must say denied.
 4. Do the same with authentication switched off. It must say denied.
 5. As the admin, open your friend's profile. Then have them delete their account and check it is gone from `users`, `people` and `help`.
 
 ## Looking after the site
 
-- **Every week or so:** open **Admin** and answer anyone waiting for help.
+- **Every week or so:** open `admin.html` and answer anyone waiting for help.
 - **Every month, and before STARS opens:** press **Download a backup**. It has every student's email and profile, so keep it private and delete old ones.
-- **Once a year:** in **Admin**, show students who haven't used the planner for 18 months. Email them, give them time to reply, then delete their profiles.
+- **Once a year:** in `admin.html`, show students who haven't used the planner for 18 months. Email them, give them time to reply, then delete their profiles.
 - **After you delete a profile:** the log-in is still there. Remove it in Firebase under **Authentication**, **Users**. Firebase doesn't let a web page delete someone else's log-in.
 - **If someone loses their work:** press **Open a backup**, find them, press **Download their copy** and email it to them. They open it with **Load a copy** in My profile.
 - **If you change what you keep or who can see it:** update the privacy notice in `js/pages.js` and the date in `js/rules.js`, and tell students.
@@ -96,8 +96,8 @@ The privacy notice describes what the code does. It isn't legal advice. Read it 
 | File | What it does |
 | --- | --- |
 | `index.html` | The page. Everything else is loaded from here |
-| `data/classes.js` | Every NTU course, index and class time. Made by the tool below |
-| `tools/get-classes.js` | Gets the newest classes from NTU |
+| `data/classes.js` | Every NTU course, index, class time and exam date. Made by the tool below |
+| `tools/get-classes.js` | Gets the newest classes and exam dates from NTU |
 | `.github/workflows/classes.yml` | Tells GitHub to run that tool every morning |
 | `js/classes.js` | Looks up courses in that data |
 | `js/timetables.js` | Finds the timetables and puts the best first |
@@ -106,7 +106,7 @@ The privacy notice describes what the code does. It isn't legal advice. Read it 
 | `js/degrees.js` | The degree list, with AU where it has been checked |
 | `js/store.js` | Saves everything in the browser |
 | `js/account.js` | Accounts and online saving with Firebase |
-| `js/admin.js` | The admin page |
+| `admin.html`, `js/admin.js` | The admin page, at its own address |
 | `firestore.rules` | Who can open what. Paste this into Firebase |
 | `js/ui.js`, `js/planner.js`, `js/setup.js`, `js/pages.js` | The screens |
 | `js/main.js` | Starts the page and picks the screen |
