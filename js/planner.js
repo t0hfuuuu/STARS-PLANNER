@@ -366,6 +366,56 @@ function Stuck({ why }) {
     ${why.drop && html`<button type="button" class="b" onClick=${() => removeCourse(why.drop)}>Leave out ${why.drop}</button>`}`;
 }
 
+// ---- Exams ----
+
+const examDay = (x) =>
+  new Date(x.date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
+
+// Exam dates belong to one semester, so a plan for another semester shows none.
+const showExams = (plan) => Boolean(Classes.exams) && plan.courses.length > 0 && plan.semester === Classes.semester;
+
+function Exams({ plan }) {
+  if (!showExams(plan)) return null;
+  const codes = plan.courses.map((c) => c.code),
+    list = Classes.examsFor(codes),
+    none = codes.filter((code) => !Classes.exams[code]),
+    out = Object.keys(Classes.exams).length > 0;
+  return html`<section class="exs">
+    <h2>Exams</h2>
+    ${list.length > 0 &&
+    html`<ol>
+      ${list.map((x) => {
+        const near = x.sameDay.length ? 'Same day as ' + joinWords(x.sameDay) : x.dayBefore.length ? 'The day after ' + joinWords(x.dayBefore) : '';
+        return html`<li key=${x.code}>
+          <b>${examDay(x)}</b>
+          <span>${x.code}, ${clock(x.s)} to ${clock(x.e)}</span>
+          ${x.clash.length > 0 && html`<small class="no-go">Same time as ${joinWords(x.clash)}</small>`}
+          ${near && html`<small>${near}</small>`}
+          ${x.typo && html`<small>NTU's page has the wrong year for this one, so check the date.</small>`}
+        </li>`;
+      })}
+    </ol>`}
+    ${out
+      ? html`${none.length > 0 && html`<p class="t2 sm">NTU lists no exam for ${joinWords(none)}.</p>`}
+          ${list.length > 0 && html`<p class="t2 sm">From NTU's exam timetable. Dates can still change.</p>`}`
+      : html`<p class="t2 sm">NTU hasn't put out the exam dates for ${plan.semester} yet.</p>`}
+  </section>`;
+}
+
+// Two exams at the same time matter more than any timetable, so this shows above the results.
+function ExamClash({ plan }) {
+  if (!showExams(plan)) return null;
+  const list = Classes.examsFor(plan.courses.map((c) => c.code)),
+    pairs = list.flatMap((x, i) => list.slice(i + 1).filter((o) => x.clash.includes(o.code)).map((o) => [x, o]));
+  if (!pairs.length) return null;
+  const codes = [...new Set(pairs.flat().map((x) => x.code))];
+  return html`<div class="exc" role="status">
+    ${pairs.map(([a, b]) => html`<p key=${a.code + b.code}><b>${a.code} and ${b.code} have exams at the same time,</b> on ${examDay(b)} at ${clock(b.s)}.</p>`)}
+    <p>Leave one out, or ask your school what to do if you need both.</p>
+    <div>${codes.map((code) => html`<button type="button" class="b" key=${code} onClick=${() => removeCourse(code)}>Leave out ${code}</button>`)}</div>
+  </div>`;
+}
+
 // ---- The best indexes, and every other timetable ----
 
 const savedAs = (plan, got) =>
@@ -411,6 +461,7 @@ function Results({ plan, answer, onOpen }) {
   const total = answer.fit ? answer.fit.total : 0;
   let left = show;
   return html`<div class=${'res' + (answer.busy ? ' wait' : '')} aria-busy=${String(Boolean(answer.busy))}>
+    <${ExamClash} plan=${plan} />
     ${answer.fit &&
     html`<p class="cnt" aria-live="polite">
       <strong>${countText(answer.fit)}</strong>
@@ -448,7 +499,7 @@ function Results({ plan, answer, onOpen }) {
     ${ready - 1 <= show &&
     ready < total &&
     html`<p class="t2 end">These are the best ${fmt(ready)}. Block more times to narrow down the rest.</p>`}
-    ${Classes.checked && html`<p class="t2 sm end1">Class times come from NTU's Class Schedule for ${plan.semester}, last checked ${dateText(Date.parse(Classes.checked))}. Vacancies are only in STARS.</p>`}
+    ${Classes.checked && html`<p class="t2 sm end1">Class times come from NTU's Class Schedule for ${plan.semester}, last checked ${dateText(Date.parse(Classes.checked))}. This planner doesn't show places left. Check those on NTU's Check Vacancies page.</p>`}
   </div>`;
 }
 
@@ -599,7 +650,7 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
       <aside class="side red">
         <h2>For STARS</h2>
         <p>
-          Enter these index numbers yourself when registration opens. Check vacancies and exam dates there too.
+          Enter these index numbers yourself when registration opens. Check the places left there too.
         </p>
         <ul>
           ${usable.map((c) => html`<li><span>${c.code}</span><b>${week.got[c.code]}</b></li>`)}
@@ -623,6 +674,7 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
         </button>
       </aside>
     </div>
+    <${Exams} plan=${plan} />
     <button type="button" class="u bk" onClick=${onBack}>Back to your plan</button>`;
 }
 
@@ -699,6 +751,7 @@ function Planner({ step }) {
         : html`<div class="g2">
             <div class="ctl">
               <${YourCourses} state=${state} />
+              <${Exams} plan=${plan} />
               ${answer.fit &&
               answer.fit.total > 0 &&
               html`<button type="button" class="b go jump" onClick=${() => document.getElementById('h-best').scrollIntoView({ behavior: 'smooth' })}>See your best indexes</button>`}
