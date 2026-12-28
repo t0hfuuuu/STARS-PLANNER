@@ -33,6 +33,35 @@ function estimateRows(degreeName) {
   return { core: row(core), mpe: row(mpe), cc: row(icc - 3), csl: row(3), ps: row(ps), bde: row(bde) };
 }
 
+// Is this course Core, MPE, BDE or part of ICC for this student? The answer depends on the degree.
+// "sure" means it comes from NTU's lists in data/types.js. When it's false, the student can change it.
+function courseType(course, state) {
+  const { code } = course,
+    degree = state.about && state.about.degree,
+    lists = COURSE_TYPES[degree],
+    guess = guessCategory(code),
+    has = (list) => Boolean(list) && list.split(' ').includes(code);
+  if (guess === 'cc' || guess === 'csl') return { cat: guess, sure: true }; // the same for every degree
+  if (lists) {
+    for (const cat of ['core', 'mpe', 'ps']) if (has(lists[cat])) return { cat, sure: true };
+    if (has(lists.ask)) return { cat: 'core', sure: false };
+    if (has(lists.maybe)) return { cat: 'mpe', sure: false };
+    if (PS_COURSE.test(code)) return { cat: 'ps', sure: true };
+    // A new course in a subject this degree takes electives from may be an MPE NTU hasn't listed yet.
+    const subject = code.slice(0, 2),
+      inSubject = (lists.mpe || '').split(' ').filter((c) => c.startsWith(subject)).length;
+    if (/^..[34]/.test(code) && inSubject >= 5) return { cat: 'mpe', sure: false };
+    return { cat: 'bde', sure: true };
+  }
+  const known = (KNOWN_COURSES[code] || [])[2];
+  if (!degree && known) return { cat: known, sure: false };
+  if (guess === 'ps' || guess === 'bde') return { cat: guess, sure: false };
+  // NTU marks courses anyone can take as an elective. One of those is a BDE,
+  // unless the student already takes major courses with the same two letters.
+  const mine = [...state.taken, ...state.now].some((c) => c.code.slice(0, 2) === code.slice(0, 2) && ['core', 'mpe'].includes(c.cat));
+  return { cat: course.bde && !mine ? 'bde' : guess, sure: false };
+}
+
 // Can the student take this course next semester?
 // Courses being taken now count as passed, because STARS can open before results come out.
 function canTake(course, state, chosen = []) {
@@ -67,4 +96,4 @@ const namesOf = (list) => {
   return codes.length < 2 ? codes.join('') : codes.slice(0, -1).join(', ') + ' and ' + codes[codes.length - 1];
 };
 
-if (typeof module !== 'undefined') module.exports = { progress, estimateRows, canTake, sumAU };
+if (typeof module !== 'undefined') module.exports = { progress, estimateRows, courseType, canTake, sumAU };
