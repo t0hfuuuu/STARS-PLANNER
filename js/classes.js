@@ -45,12 +45,14 @@ const Classes = {
   checked: '', // when we last looked at NTU's page
   list: [], // { code, name, au } for every course
   raw: new Map(),
+  exams: null, // exam dates by course code, or null if the file has none
   state: 'none', // 'none', 'loading', 'ready' or 'failed'
 
   read(data) {
     this.semester = data.semester;
     this.checked = data.checked;
     this.raw = new Map(data.courses.map((c) => [c[0], c]));
+    this.exams = data.exams || null;
     this.list = data.courses.map(([code, name, au]) => ({ code, name, au }));
     this.state = 'ready';
   },
@@ -88,6 +90,28 @@ const Classes = {
       note,
       idx: idx.map(([no, which]) => ({ no, slots: which.map((i) => slots[i]) })),
     };
+  },
+  // The exams for these courses in date order, each with the exams it clashes with or sits close to.
+  examsFor(codes) {
+    const list = codes
+      .filter((code) => this.exams && this.exams[code])
+      .map((code) => {
+        const [date, s, long, typo] = this.exams[code];
+        return { code, date, s, e: s + long, day: Date.parse(date) / 864e5, typo: Boolean(typo) };
+      })
+      .sort((a, b) => a.day - b.day || a.s - b.s);
+    return list.map((x) => {
+      const others = list.filter((o) => o !== x),
+        today = others.filter((o) => o.day === x.day),
+        clash = today.filter((o) => o.s < x.e && x.s < o.e);
+      const names = (exams) => exams.map((o) => o.code);
+      return {
+        ...x,
+        clash: names(clash),
+        sameDay: names(today.filter((o) => !clash.includes(o))),
+        dayBefore: names(others.filter((o) => o.day === x.day - 1)),
+      };
+    });
   },
   // Codes that start with what was typed come first, then names that contain it.
   search(text, most = 8) {
