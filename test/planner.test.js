@@ -5,14 +5,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { readPage, readWeeks, asFile } = require('../tools/get-classes.js');
+const { readPage, readWeeks, readExams, asFile } = require('../tools/get-classes.js');
 
 // Load the same files the page loads, in the same order.
 const FILES = ['rules', 'degrees', 'classes', 'timetables', 'audit', 'sample', 'store', 'progress'];
 const NAMES =
-  'Classes, readCodes, weeksText, ALL_WEEKS, choicesOf, keepsFree, countAll, findBest, whyNone, measure, runNow, weeksIn, ' +
+  'Classes, courseType, COURSE_TYPES, readCodes, weeksText, ALL_WEEKS, choicesOf, keepsFree, countAll, findBest, whyNone, measure, runNow, weeksIn, ' +
   'readRequirements, readCourseList, SAMPLE_COURSES, blankState, packState, unpackState, progress, estimateRows, canTake, DEGREES, checkEmail, checkPassword';
-const code = FILES.map((f) => fs.readFileSync(__dirname + '/../js/' + f + '.js', 'utf8')).join('\n');
+const code = [...FILES.map((f) => '/../js/' + f + '.js'), '/../data/types.js'].map((f) => fs.readFileSync(__dirname + f, 'utf8')).join('\n');
 const P = vm.runInNewContext(code + `\n;({ ${NAMES} })`, { console });
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
@@ -69,9 +69,45 @@ test('one lecture in ten rooms is one class, and online weeks are not on campus'
   assert.equal(P.weeksText(tutorial.c), 'weeks 1-9, 11-13');
 });
 
+// Rows copied from NTU's exam page. The last one has NTU's own typo in the year.
+const examRow = (...cells) => '<tr align="yes" bgcolor=#99CCFF>\n' + cells.map((c) => `<td align=left width=10% valign=top>\n${c}\n</td>\n`).join('') + '</tr>\n';
+const examPage =
+  '<table><tr><td>The Exam information shown may be subject to changes.</td></tr></table><table>' +
+  examRow('Date', 'Day', 'Time', 'Course', 'Course Title', 'Duration') +
+  examRow('27 April 2027', 'Tuesday  ', '9.00 am', 'SC2001', 'ALGORITHM DESIGN & ANALYSIS', '2 hr') +
+  examRow('27 April 2027', 'Tuesday  ', '1.00 pm', 'SC1004', 'LINEAR ALGEBRA FOR COMPUTING', '2 hr') +
+  examRow('27 April 2027', 'Tuesday  ', '2.30 pm', 'SC3000', 'ARTIFICIAL INTELLIGENCE', '2 hr 30 min') +
+  examRow('28 April 2027', 'Wednesday  ', '5.00 pm', 'SC4012', 'SOFTWARE SECURITY', '2 hr') +
+  examRow('30 April 2027', 'Friday  ', '2.30 pm', 'BF3218+', 'FINANCIAL MODELLING', '1 hr 30 min', 'HALL A') + // how it looks once halls are out
+  examRow('6 May 2026', 'Wednesday  ', '1.00 pm', 'AB1211', 'APPLIED BUSINESS MATHEMATICS', '2 hr') +
+  '</table>';
+const exams = readExams(examPage, 2027);
+
+test("reads NTU's exam timetable, and corrects a wrong year", () => {
+  assert.deepEqual(exams, {
+    SC2001: ['2027-04-27', 540, 120], SC1004: ['2027-04-27', 780, 120], SC3000: ['2027-04-27', 870, 150],
+    SC4012: ['2027-04-28', 1020, 120], BF3218: ['2027-04-30', 870, 90], AB1211: ['2027-05-06', 780, 120, 1],
+  });
+});
+
+test('finds exams at the same time, on the same day and a day apart', () => {
+  P.Classes.read({ ...page, exams, checked: '2026-12-27' });
+  const found = plain(P.Classes.examsFor(['AB1211', 'SC4012', 'SC3000', 'SC1004', 'SC2001', 'CC0006']));
+  assert.deepEqual(found.map((x) => [x.code, x.clash, x.sameDay, x.dayBefore]), [
+    ['SC2001', [], ['SC1004', 'SC3000'], []],
+    ['SC1004', ['SC3000'], ['SC2001'], []],
+    ['SC3000', ['SC1004'], ['SC2001'], []],
+    ['SC4012', [], [], ['SC2001', 'SC1004', 'SC3000']],
+    ['AB1211', [], [], []],
+  ]);
+  P.Classes.read({ ...page, checked: '2026-12-27' }); // a file from before exams were added
+  assert.equal(P.Classes.examsFor(['SC2001']).length, 0);
+});
+
 test('the saved file gives back what was read', () => {
   const box = {};
-  vm.runInNewContext(asFile({ ...page, checked: 'now' }), box);
+  vm.runInNewContext(asFile({ ...page, exams, checked: 'now' }), box);
+  assert.deepEqual(plain(box.NTU_CLASSES.exams), exams);
   assert.deepEqual(plain(box.NTU_CLASSES.courses), plain(page.courses));
 });
 
@@ -190,4 +226,44 @@ test('a tampered profile is cleaned before anyone opens it', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(state.taken)), [{ code: 'SC1003', name: '', au: 3, cat: 'core' }]);
   assert.equal(state.audit.mode, 'none');
   P.progress(state);
+});
+
+test('gives each course the type NTU lists for that degree', () => {
+  const type = (degree, code) => {
+    const { cat, sure } = P.courseType({ code }, { ...P.blankState(), about: { degree } });
+    return cat + (sure ? '' : '?');
+  };
+  // The same course counts differently in different degrees.
+  assert.equal(type('Computer Engineering', 'SC3000'), 'mpe');
+  assert.equal(type('Data Science and Artificial Intelligence', 'SC3000'), 'core');
+  assert.equal(type('Psychology', 'SC3000'), 'bde');
+  assert.equal(type('Computer Engineering', 'SC4079'), 'core');
+  assert.equal(type('Computer Science', 'SC4079'), 'mpe');
+  assert.equal(type('Mechanical Engineering', 'MA2001'), 'core');
+  // Double degrees and double majors take the Core of both sides.
+  assert.equal(type('Computer Science and Economics', 'HE2001'), 'core');
+  assert.equal(type('Computer Science', 'HE2001'), 'bde');
+  assert.equal(type('English and History', 'HL1001'), 'core');
+  assert.equal(type('English and History', 'HH1001'), 'core');
+  assert.equal(type('Business (Finance and Accounting)', 'AC1104'), 'core');
+  assert.equal(type('Business (Finance)', 'AC1104'), 'bde');
+  // ICC is the same everywhere.
+  for (const d of ['Robotics', 'Chinese', 'Accountancy', 'Not a listed degree']) assert.equal(type(d, 'CC0006'), 'cc');
+  assert.equal(type('Civil Engineering', 'HW0288'), 'ps');
+  assert.equal(type('Computer Engineering', 'LK5001'), 'bde');
+  // The student chooses only when NTU's lists don't settle it.
+  assert.equal(type('Computer Engineering', 'SC3103'), 'core?');
+  assert.equal(type('Computer Engineering', 'SC4999'), 'mpe?');
+  assert.equal(type('Not a listed degree', 'SC2001'), 'core?');
+});
+
+test('has lists for every degree in the picker, with no course in two of them', () => {
+  const names = P.DEGREES.map((d) => d.name);
+  assert.deepEqual(plain(names.filter((n) => !P.COURSE_TYPES[n])), ['Computing']); // NTU's schedule has no courses with times for it
+  for (const [name, lists] of Object.entries(P.COURSE_TYPES)) {
+    assert.ok(names.includes(name), name);
+    const all = Object.values(lists).join(' ').split(' ');
+    assert.equal(new Set(all).size, all.length, name);
+    for (const code of all) assert.match(code, /^[A-Z][A-Z\d]\d{3}[\dA-Z]$/, name);
+  }
 });
