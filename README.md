@@ -103,6 +103,7 @@ The privacy notice describes what the code does. It isn't legal advice. Read it 
 | `js/timetables.js` | Finds the timetables and puts the best first |
 | `js/audit.js` | Reads the degree audit, from text or a screenshot |
 | `js/progress.js` | AU progress and prerequisite checks |
+| `data/types.js` | Which courses are Core, MPE and Professional Series for each degree, from NTU's curriculum pages |
 | `js/degrees.js` | The degree list, with AU where it has been checked |
 | `js/store.js` | Saves everything in the browser |
 | `js/account.js` | Accounts and online saving with Firebase |
