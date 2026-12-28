@@ -225,18 +225,6 @@ const PLAN_GROUPS = [
   ['bde', 'BDE'],
 ];
 
-// Guesses a course's type. NTU marks courses that anyone can take as an elective, so one of
-// those is a BDE unless the student already takes core courses with the same two letters.
-function guessType(course, state) {
-  const known = (KNOWN_COURSES[course.code] || [])[2];
-  if (known) return known;
-  const guess = guessCategory(course.code);
-  if (guess !== 'core' && guess !== 'mpe') return guess;
-  const school = course.code.slice(0, 2);
-  const mine = [...state.taken, ...state.now].some((c) => c.code.slice(0, 2) === school && ['core', 'mpe'].includes(c.cat));
-  return course.bde && !mine ? 'bde' : guess;
-}
-
 const removeCourse = (code) =>
   Store.setPlan((p) => {
     const { [code]: _, ...full } = p.full;
@@ -257,7 +245,7 @@ function CourseBox({ state }) {
       Store.setPlan((p) => ({
         semester: Classes.semester,
         sample: false,
-        courses: [...p.courses, ...found.map((c) => ({ ...c, cat: guessType(c, state), on: true }))],
+        courses: [...p.courses, ...found.map((c) => ({ ...c, cat: courseType(c, state).cat, on: true }))],
       }));
     setProblem(
       missing.length
@@ -317,7 +305,8 @@ function CourseBox({ state }) {
 function YourCourses({ state }) {
   const { plan } = state,
     data = progress(state),
-    codes = plan.courses.map((c) => c.code);
+    codes = plan.courses.map((c) => c.code),
+    degree = state.about && state.about.degree;
   const change = (code, patch) => Store.setPlan((p) => ({ courses: p.courses.map((c) => (c.code === code ? { ...c, ...patch } : c)) }));
   return html`<section class="mine">
     <div class="hd">
@@ -328,31 +317,43 @@ function YourCourses({ state }) {
     ${PLAN_GROUPS.map(([k, name]) => {
       const list = plan.courses.filter((c) => c.cat === k);
       if (!list.length) return null;
-      return html`<div class="pt" key=${k}>
-        <div class="gp">
+      return html`<section class="tyg" key=${k}>
+        <div class="tyh">
           <h3><${Swatch} color=${category(k).color} />${name}</h3>
-          ${state.audit.mode !== 'none' && html`<span class="t2 sm">${round1(data.rows.find((r) => r.k === k).left)} AU to go</span>`}
+          ${state.audit.mode !== 'none' && html`<span>${round1(data.rows.find((r) => r.k === k).left)} AU to go</span>`}
         </div>
         ${list.map((c) => {
           const check = canTake(c, state, codes),
             full = plan.full[c.code] || [];
-          return html`<div class="cr" key=${c.code}>
-            <p><b>${c.code}</b> ${c.name}</p>
-            <button type="button" class="rm" aria-label=${'Remove ' + c.code} onClick=${() => removeCourse(c.code)}><${Icon} name="cross" /></button>
-            <div class="cr2">
-              <span class="t2">${c.au} AU, ${c.idx.length ? plural(c.idx.length, 'index').replace('indexs', 'indexes') : 'no class times'}</span>
-              <${CategorySelect} class="mv" aria-label=${'Type of ' + c.code} value=${c.cat} onChange=${(cat) => change(c.code, { cat })} />
+          return html`<div class="crs" key=${c.code}>
+            <div class="crt">
+              <h4>${c.code}</h4>
+              <span>${c.au} AU</span>
+              <button type="button" class="rm" aria-label=${'Remove ' + c.code} onClick=${() => removeCourse(c.code)}><${Icon} name="cross" /></button>
             </div>
-            ${(check.why || c.note) && html`<small class=${check.ok ? 't2' : 'no-go'}>${[check.why, c.note].filter(Boolean).join('. ')}</small>`}
+            <p>${c.name}</p>
+            <small>${c.idx.length === 1 ? 'Only 1 index' : c.idx.length ? c.idx.length + ' indexes' : 'No class times'}</small>
+            ${check.why && html`<small class=${check.ok ? '' : 'no-go'}>${!check.ok && html`<${Icon} name="alert" size="16" />`}${check.why}</small>`}
+            ${c.note && html`<small>${c.note}</small>`}
             ${full.length > 0 &&
-            html`<small class="t2">
+            html`<small>
               Skipping ${joinWords(full)}, marked as full.
               <button type="button" class="u" onClick=${() => Store.setPlan((p) => ({ full: { ...p.full, [c.code]: [] } }))}>Use ${full.length > 1 ? 'them' : 'it'} again</button>
             </small>`}
+            ${!courseType(c, state).sure &&
+            html`<label class="pick">NTU's lists aren't clear on this one. Your degree audit shows its type. <${CategorySelect} value=${c.cat} onChange=${(cat) => change(c.code, { cat })} /></label>`}
           </div>`;
         })}
-      </div>`;
+      </section>`;
     })}
+    ${codes.length > 0 &&
+    html`<p class="t2 sm tyn">
+      ${COURSE_TYPES[degree]
+        ? `Types follow NTU's lists for ${degree}.`
+        : degree
+          ? `We don't have NTU's course list for ${degree} yet, so check each type.`
+          : 'Add your degree in My profile to get the right type for each course.'}
+    </p>`}
   </section>`;
 }
 
@@ -685,7 +686,7 @@ const PLAN_STEPS = [
   ['week', 'Your week'],
 ];
 
-// NTU sometimes changes classes. This gives the courses in the plan their newest times.
+// NTU sometimes changes classes. This gives the courses in the plan their newest times and the right type.
 function refreshPlan() {
   const { plan } = Store.state;
   if (Classes.state !== 'ready') return;
@@ -694,7 +695,10 @@ function refreshPlan() {
   const times = (c) => JSON.stringify([c.need, c.note, packCourse(c).slots, packCourse(c).idx]);
   const courses = plan.courses.map((c) => {
     const now = Classes.get(c.code) || { ...c, idx: [], note: 'NTU no longer lists this course' };
-    return times(now) === times(c) ? c : { ...now, cat: c.cat, on: true };
+    const type = courseType(now, Store.state),
+      cat = type.sure ? type.cat : c.cat;
+    if (times(now) !== times(c)) return { ...now, cat, on: true };
+    return cat === c.cat ? c : { ...c, cat };
   });
   if (courses.some((c, i) => c !== plan.courses[i])) Store.setPlan({ courses });
 }
