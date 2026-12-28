@@ -1,11 +1,12 @@
-// Gets every course, index and class time from NTU's public Class Schedule page,
-// and saves them in data/classes.js for the planner to use.
+// Gets every course, index and class time from NTU's public Class Schedule page, and every
+// exam from its Exam Timetable page. Saves them in data/classes.js for the planner to use.
 //
 // GitHub runs this once a day (see .github/workflows/classes.yml).
 // To run it yourself: node tools/get-classes.js
 
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { ALL_WEEKS, tidyName } = require('../js/classes.js');
 
 const PAGE = 'https://wish.wis.ntu.edu.sg/webexe/owa/';
@@ -134,6 +135,32 @@ function readPage(html) {
   return { semester: semester ? 'AY' + semester[1] + ' ' + semester[2].replace(/\s+/g, ' ').trim() : '', courses };
 }
 
+// ---- Reading NTU's exam timetable ----
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+// Each exam is a row: '27 April 2027', 'Tuesday', '9.00 am', 'SC2001', its title, '2 hr 30 min'.
+// They are saved by course code: { SC2001: ['2027-04-27', 540, 120] }, with times in minutes.
+// NTU sometimes types the wrong year. We use the year the exams are held, and add a 1 so
+// the planner can tell students to check that date.
+function readExams(html, year) {
+  const cells = cellsOf(html),
+    exams = {};
+  cells.forEach((cell, i) => {
+    const date = cell.match(/^(\d{1,2}) ([A-Za-z]+) (\d{4})$/),
+      time = (cells[i + 2] || '').match(/^(\d{1,2})[.:](\d\d) ?([ap])m$/i),
+      code = (cells[i + 3] || '').replace(/[*+\s]+$/, ''), // * is open book and + is restricted open book
+      long = (cells[i + 5] || '').match(/^(?:(\d+) hr)? ?(?:(\d+) min)?$/i);
+    const month = date ? MONTHS.indexOf(date[2].toLowerCase()) + 1 : 0;
+    if (!month || !time || !long || !/^[A-Z][A-Z0-9]{5,6}$/.test(code)) return;
+    const two = (n) => String(n).padStart(2, '0');
+    const start = ((time[1] % 12) + (/p/i.test(time[3]) ? 12 : 0)) * 60 + Number(time[2]);
+    exams[code] = [`${year}-${two(month)}-${two(date[1])}`, start, (long[1] || 0) * 60 + Number(long[2] || 0)];
+    if (Number(date[3]) !== year) exams[code].push(1);
+  });
+  return exams;
+}
+
 // ---- Getting it ----
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -184,24 +211,73 @@ async function getEverything() {
   return { semester, courses: [...all.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1)) };
 }
 
-const asFile = ({ semester, checked, courses }) =>
+// Every exam in the same semester, or nothing if NTU hasn't put the timetable out yet.
+async function getExams(semester) {
+  const [, year, term] = semester.match(/^AY(\d{4}) Semester (\d)$/) || [];
+  if (!year) return {};
+  await wait(PAUSE);
+  const front = await ask('exam_timetable_und.MainSubmit', [['p_opt', '1'], ['p_type', 'UE'], ['bOption', 'Next']]);
+  const plans = [...front.matchAll(/name="p_plan_no"\s+value="(\d+)"[^>]*>\s*AY(\d{4})-\d+\s+SEM\s+(\d)/gi)];
+  if (!plans.length) throw Error("Couldn't find the semesters on NTU's exam page");
+  const plan = plans.find((p) => p[2] === year && p[3] === term);
+  if (!plan) return {};
+  await wait(PAUSE);
+  const page = await ask('exam_timetable_und.Get_detail', [
+    ['p_exam_dt', ''],
+    ['p_start_time', ''],
+    ['p_dept', ''],
+    ['p_subj', ''],
+    ['p_venue', ''],
+    ['p_matric', ''],
+    ['academic_session', `Semester ${term} Academic Year ${year}-${Number(year) + 1}`],
+    ['p_plan_no', plan[1]],
+    ['p_exam_yr', year],
+    ['p_semester', term],
+    ['p_type', 'UE'],
+    ['bOption', 'Next'],
+  ]);
+  return readExams(page, Number(year) + (term === '1' ? 0 : 1)); // Semester 2 exams are in the next year
+}
+
+// The exams from yesterday's file, in case NTU's exam page is down today.
+function oldExams(text) {
+  const box = {};
+  vm.runInNewContext(text, box);
+  return box.NTU_CLASSES.exams || null;
+}
+
+const asFile = ({ semester, checked, exams = null, courses }) =>
   '// Made by tools/get-classes.js from NTU\'s Class Schedule. Don\'t edit this by hand.\n' +
-  'var NTU_CLASSES = {\n"semester": ' + JSON.stringify(semester) + ',\n"checked": ' + JSON.stringify(checked) + ',\n"courses": [\n' +
+  'var NTU_CLASSES = {\n"semester": ' + JSON.stringify(semester) + ',\n"checked": ' + JSON.stringify(checked) +
+  ',\n"exams": ' +
+  (exams ? '{\n' + Object.keys(exams).sort().map((code) => JSON.stringify(code) + ':' + JSON.stringify(exams[code])).join(',\n') + '\n}' : 'null') +
+  ',\n"courses": [\n' +
   courses.map((c) => JSON.stringify(c)).join(',\n') +
   '\n]};\n';
 
 async function main() {
   const { semester, courses } = await getEverything();
-  const before = fs.existsSync(FILE) ? (fs.readFileSync(FILE, 'utf8').match(/^\["/gm) || []).length : 0;
-  const sameSemester = before && fs.readFileSync(FILE, 'utf8').includes('"semester": ' + JSON.stringify(semester));
+  const old = fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8') : '';
+  const before = (old.match(/^\["/gm) || []).length;
+  const sameSemester = before && old.includes('"semester": ' + JSON.stringify(semester));
   if (!semester || courses.length < FEWEST || (sameSemester && courses.length < before * 0.7))
     throw Error(`Found only ${courses.length} courses, and there were ${before} before. Keeping the old file.`);
+  // A problem with the exam page never stops the classes from updating.
+  const kept = sameSemester ? oldExams(old) : null;
+  let exams = kept;
+  try {
+    const found = await getExams(semester);
+    if (Object.keys(found).length >= Object.keys(kept || {}).length * 0.7) exams = found;
+    else console.log(`Found only ${Object.keys(found).length} exams. Keeping the ones from last time.`);
+  } catch (error) {
+    console.log('Exams: ' + error.message + '. Keeping the ones from last time.');
+  }
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, asFile({ semester, checked: new Date().toISOString(), courses }));
-  console.log(`Saved ${courses.length} courses for ${semester}`);
+  fs.writeFileSync(FILE, asFile({ semester, checked: new Date().toISOString(), exams, courses }));
+  console.log(`Saved ${courses.length} courses and ${Object.keys(exams || {}).length} exams for ${semester}`);
 }
 
-module.exports = { readPage, readWeeks, readPrerequisite, asFile };
+module.exports = { readPage, readWeeks, readPrerequisite, readExams, asFile };
 if (require.main === module)
   main().catch((error) => {
     console.error(error.message);
