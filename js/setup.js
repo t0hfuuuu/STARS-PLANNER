@@ -21,7 +21,7 @@ function About() {
   const matches = q
     ? DEGREES.filter((d) => words.every((w) => d.name.toLowerCase().replace(/&/g, 'and').includes(w)))
         .sort((a, b) => a.name.length - b.name.length)
-        .slice(0, 5)
+        .slice(0, 20)
     : [];
   const exact = DEGREES.find((d) => d.name === picked);
   const chosen = Boolean(picked) && picked === query.trim(); // the box shows the choice, so the list can close
@@ -335,9 +335,9 @@ function Courses() {
     [byCourse, setByCourse] = useState({ name: '', cat: 'core', au: '' }),
     [byAU, setByAU] = useState({ cat: 'bde', au: '' });
   const q = query.trim().toLowerCase();
-  const all = new Map(Object.entries(KNOWN_COURSES).map(([code, [name, au, cat]]) => [code, { code, name, au, cat }]));
+  const all = new Map(Object.entries(KNOWN_COURSES).map(([code, [name, au]]) => [code, { code, name, au, cat: courseType({ code }, state).cat }]));
   useEffect(() => Classes.load(() => Store.tell()), []);
-  if (q) Classes.search(q, 6).forEach((c) => all.has(c.code) || all.set(c.code, { ...c, cat: guessCategory(c.code) }));
+  if (q) Classes.search(q, 6).forEach((c) => all.has(c.code) || all.set(c.code, { ...c, cat: courseType(c, state).cat }));
   const hits = q ? [...all.values()].filter((c) => (c.code + ' ' + c.name).toLowerCase().includes(q)).slice(0, 4) : [];
   const has = (code) => [...state.taken, ...state.now].some((c) => c.code === code);
   const add = (field, c) => {
