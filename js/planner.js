@@ -692,7 +692,7 @@ function refreshPlan() {
   if (Classes.state !== 'ready') return;
   if (plan.sample) return Store.setPlan(blankState().plan);
   if (!plan.courses.length || plan.semester !== Classes.semester) return;
-  const times = (c) => JSON.stringify([c.need, c.note, packCourse(c).slots, packCourse(c).idx]);
+  const times = (c) => JSON.stringify([c.need, c.note, c.bde, c.not, c.rules, packCourse(c).slots, packCourse(c).idx]);
   const courses = plan.courses.map((c) => {
     const now = Classes.get(c.code) || { ...c, idx: [], note: 'NTU no longer lists this course' };
     const type = courseType(now, Store.state),
