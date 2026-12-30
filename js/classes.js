@@ -25,17 +25,23 @@ function weeksText(bits) {
   return (list.length === 1 ? 'week ' : 'weeks ') + runs.map(([a, b]) => (a === b ? a : a + '-' + b)).join(', ');
 }
 
-// Course names on NTU's page are in capitals. This makes them easier to read.
+// Course names on NTU's page are in capitals. This makes them easier to read,
+// keeps abbreviations such as AI and EEE, and spells out words NTU had no room for.
+const SMALL_WORDS = /^(a|an|and|as|at|by|for|from|in|of|on|or|the|to|with)$/i;
+const ABBREVIATIONS =
+  /^(AI|AR|ASEAN|C|CAD|CM|CMOS|DNA|DSP|EEE|EESS|ESG|EU|FMCG|GIS|GPU|HCI|HR|IC|IOT|IP|IT|I{1,3}[AB]?|IV|MEMS|ML|MRI|NGO|NMR|NTU|PR|R|RF|RNA|SQL|TV|UAEB|UI|UK|USA|UX|VFX|VI|VLSI|VR|2D|3D|5G|E2S2|\d+[A-Z])$/;
+const FULL_WORDS = { LLMS: 'LLMs', APPLICATN: 'Application', APPL: 'Applications', TRG: 'Training', PSY: 'Psychology', BUS: 'Business', ENG: 'Engineering', IND: 'Industries', MATLS: 'Materials', SCI: 'Science', CHEM: 'Chemical', BIOMED: 'Biomedical' };
 function tidyName(name) {
-  const small = /^(a|an|and|as|at|by|for|from|in|of|on|or|the|to|with)$/i;
-  const keep = /^(AI|C|C\+\+|IT|I{1,3}[AB]?|IV|VI|3D|2D|UI|UX|IOT|VLSI|ASEAN|USA|UK|EU|DNA|RNA|NTU|R|SQL|HCI|AR|VR|ESG|GIS|CAD|MRI|NGO)$/;
-  return name
-    .trim()
-    .split(/\s+/)
+  const words = name.trim().replace(/\?S\b/g, "'S").replace(/([:?!,])(?=[A-Za-z])/g, '$1 ').split(/\s+/);
+  return words
     .map((word, i) => {
-      if (keep.test(word.replace(/[(),:;]/g, ''))) return word;
-      if (i && small.test(word)) return word.toLowerCase();
-      return word.toLowerCase().replace(/(^|[^a-z'’])([a-z])/g, (_, before, letter) => before + letter.toUpperCase());
+      const first = !i || /[:?!–-]$/.test(words[i - 1]); // the first word, or the first after a colon
+      if (!first && SMALL_WORDS.test(word)) return word.toLowerCase();
+      return word.replace(/[A-Za-z0-9'’]+/g, (part) => {
+        if (FULL_WORDS[part]) return FULL_WORDS[part];
+        if (ABBREVIATIONS.test(part)) return part;
+        return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+      });
     })
     .join(' ');
 }
@@ -48,6 +54,7 @@ const Classes = {
   exams: null, // exam dates by course code, or null if the file has none
   rules: {}, // who can't take a course, by course code
   lists: [], // lists of degrees the rules point to
+  noTimes: new Map(), // courses NTU offers this semester without class times
   state: 'none', // 'none', 'loading', 'ready' or 'failed'
 
   read(data) {
@@ -57,6 +64,7 @@ const Classes = {
     this.exams = data.exams || null;
     this.rules = data.rules || {}; // who can take each course
     this.lists = data.lists || [];
+    this.noTimes = new Map((data.noTimes || []).map((c) => [c[0], c]));
     this.list = data.courses.map(([code, name, au]) => ({ code, name, au }));
     this.state = 'ready';
   },
@@ -93,7 +101,8 @@ const Classes = {
       bde: Boolean(bde) && !rule.ue,
       need: need.map((choice) => choice.map(([other, together]) => ({ code: other, together: Boolean(together) }))),
       not: rule.not ? rule.not.split(/,\s*/) : [],
-      rules: { no: list(rule.no), years: rule.years || '', bde: list(rule.bde), mpe: list(rule.mpe) },
+      rules: { no: list(rule.no), years: rule.years || '', bde: list(rule.bde), mpe: list(rule.mpe), core: rule.core || '' },
+      passFail: Boolean(rule.pf),
       note,
       idx: idx.map(([no, which]) => ({ no, slots: which.map((i) => slots[i]) })),
     };
