@@ -231,6 +231,21 @@ const removeCourse = (code) =>
     return { courses: p.courses.filter((c) => c.code !== code), full };
   });
 
+// Why these codes can't be planned. Codes from 6000 are Master's and PhD courses.
+function whyMissing(codes) {
+  const noTimes = codes.filter((c) => Classes.noTimes.has(c)),
+    later = codes.filter((c) => !Classes.noTimes.has(c)),
+    masters = later.filter((c) => /^[A-Z]{2}[6-9]\d{3}/.test(c)),
+    unknown = later.filter((c) => !masters.includes(c));
+  return [
+    noTimes.length && `NTU offers ${joinWords(noTimes)} in ${Classes.semester} but gives no class times, so there's nothing to plan.`,
+    masters.length && `${joinWords(masters)} ${masters.length > 1 ? "aren't undergraduate courses" : "isn't an undergraduate course"}. Index planner only works for undergraduates for now.`,
+    unknown.length && `NTU has no undergraduate classes for ${joinWords(unknown)} in ${Classes.semester}. Check the code.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 function CourseBox({ state }) {
   const { plan } = state;
   const [query, setQuery] = useState(''),
@@ -249,7 +264,7 @@ function CourseBox({ state }) {
       }));
     setProblem(
       missing.length
-        ? `NTU has no classes for ${joinWords(missing)} in ${Classes.semester}. Check the code.`
+        ? whyMissing(missing)
         : codes.length && !fresh.length
           ? `${joinWords(codes)} ${codes.length > 1 ? 'are' : 'is'} already in your plan.`
           : '',
@@ -302,12 +317,53 @@ function CourseBox({ state }) {
   </form>`;
 }
 
+// NTU's pages don't always say a course's type. The planner uses the likely one and asks the student to confirm it.
+// Their answer stays in their profile. With an account the admin page counts it, and without one they can send it.
+function ConfirmType({ course, state }) {
+  const [open, setOpen] = useState(false);
+  const type = courseType(course, state),
+    degree = state.about && state.about.degree,
+    known = Boolean(COURSE_TYPES[degree]);
+  const name = category(course.cat).name;
+  const confirm = (cat) => {
+    setOpen(false);
+    Store.set((s) => ({
+      types: { ...s.types, [course.code]: cat },
+      plan: { ...s.plan, courses: s.plan.courses.map((c) => (c.code === course.code ? { ...c, cat } : c)) },
+    }));
+  };
+  const picker = html`<label class="pick">Type of ${course.code}
+    <${CategorySelect} value=${course.cat} onChange=${confirm} />
+  </label>`;
+  const change = html`<button type="button" class="u" aria-label=${'Change the type of ' + course.code} onClick=${() => setOpen(true)}>Change</button>`;
+  if (type.said)
+    return html`<small role="status">You confirmed this as ${name}. ${change}</small>
+      ${open && picker}
+      ${known && !Account.signedIn && html`<small><a class="u" href=${sendType(course, degree, state.about.intake)} target="_blank" rel="noopener">Send your answer to us on GitHub</a> so other students get the right type.</small>`}`;
+  if (!known) return html`<small>Most likely ${name}. ${change}</small>${open && picker}`;
+  return html`<div class="cfm">
+    <p>NTU doesn't say what type this is for your degree. We think it's <b>${name}</b>. Does your degree audit or curriculum agree?</p>
+    <div class="lk">
+      <button type="button" class="b" onClick=${() => confirm(course.cat)}>Yes, it's ${name}</button>
+      ${!open && html`<button type="button" class="u" onClick=${() => setOpen(true)}>No, change it</button>`}
+    </div>
+    ${open && picker}
+  </div>`;
+}
+// Opens a GitHub issue that is already filled in. The student sees all of it before sending.
+const sendType = (course, degree, intake) =>
+  REPORT_PAGE +
+  '?' +
+  new URLSearchParams({
+    title: `Course type: ${course.code} is ${category(course.cat).name} for ${degree}`,
+    body: `Degree: ${degree}\nIntake: ${intakeText(intake)}\nCourse: ${course.code} ${course.name}\nType: ${category(course.cat).name}\nWhere I checked (degree audit, curriculum or school office): \n\nThis page is public, so please don't add your name, matriculation number or a screenshot.\n\n---\n${howToSettle(degree, course.code, course.cat)}\n`,
+  });
+
 function YourCourses({ state }) {
   const { plan } = state,
     data = progress(state),
     codes = plan.courses.map((c) => c.code),
     degree = state.about && state.about.degree;
-  const change = (code, patch) => Store.setPlan((p) => ({ courses: p.courses.map((c) => (c.code === code ? { ...c, ...patch } : c)) }));
   return html`<section class="mine">
     <div class="hd">
       <h2>Your courses</h2>
@@ -335,13 +391,13 @@ function YourCourses({ state }) {
             <small>${c.idx.length === 1 ? 'Only 1 index' : c.idx.length ? c.idx.length + ' indexes' : 'No class times'}</small>
             ${check.why && html`<small class=${check.ok ? '' : 'no-go'}>${!check.ok && html`<${Icon} name="alert" size="16" />`}${check.why}</small>`}
             ${c.note && html`<small>${c.note}</small>`}
+            ${(Classes.rules[c.code] || {}).pf && html`<small>Pass/Fail, so no letter grade</small>`}
             ${full.length > 0 &&
             html`<small>
               Skipping ${joinWords(full)}, marked as full.
               <button type="button" class="u" onClick=${() => Store.setPlan((p) => ({ full: { ...p.full, [c.code]: [] } }))}>Use ${full.length > 1 ? 'them' : 'it'} again</button>
             </small>`}
-            ${!courseType(c, state).sure &&
-            html`<label class="pick">NTU's lists aren't clear on this one. Your degree audit shows its type. <${CategorySelect} value=${c.cat} onChange=${(cat) => change(c.code, { cat })} /></label>`}
+            ${(!courseType(c, state).sure || courseType(c, state).said) && html`<${ConfirmType} key=${c.cat} course=${c} state=${state} />`}
           </div>`;
         })}
       </section>`;
@@ -696,7 +752,7 @@ function refreshPlan() {
   const courses = plan.courses.map((c) => {
     const now = Classes.get(c.code) || { ...c, idx: [], note: 'NTU no longer lists this course' };
     const type = courseType(now, Store.state),
-      cat = type.sure ? type.cat : c.cat;
+      cat = type.cat;
     if (times(now) !== times(c)) return { ...now, cat, on: true };
     return cat === c.cat ? c : { ...c, cat };
   });
