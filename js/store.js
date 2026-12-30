@@ -11,6 +11,7 @@ const blankState = () => ({
   taken: [], // courses passed: { code, name, au, cat }
   now: [], // courses registered this semester
   exempt: [], // { cat, name, au }
+  types: {}, // course types the student confirmed because NTU's pages don't say: { SC4018: 'mpe' }
   setUp: false,
   plan: {
     semester: '',
@@ -78,6 +79,10 @@ function unpackState(saved) {
         updated: text(raw.audit.updated, 40),
         rows: Object.fromEntries(Object.entries(raw.audit.rows).filter(([, row]) => row && typeof row === 'object')),
       };
+    if (raw.types && typeof raw.types === 'object')
+      clean.types = Object.fromEntries(
+        Object.entries(raw.types).filter(([code, cat]) => /^[A-Z][A-Z0-9]{5,6}$/.test(code) && CATEGORIES.some((c) => c.k === cat)).slice(0, 300),
+      );
     clean.setUp = raw.setUp === true;
     if (raw.plan && isList(raw.plan.courses))
       clean.plan = {
