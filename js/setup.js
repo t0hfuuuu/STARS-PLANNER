@@ -1,6 +1,7 @@
 // Setting up a profile: about you, degree audit, courses, check.
 
 const YEARS = [1, 2, 3, 4, 5];
+const POSTGRADUATE = /\b(masters?|master's|m\.?sc|m\.?eng|m\.?a|mba|emba|ph\.?d|doctorate|doctor of|post-?grad\w*|graduate (diploma|certificate|student|programme)|pgde|pgdip)\b/i;
 const thisIntake = () => {
   const now = new Date();
   return now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
@@ -40,6 +41,10 @@ function About() {
     // Typing the full name counts too, without clicking the list.
     const typed = DEGREES.find((d) => d.name.toLowerCase() === q);
     const degree = picked || (typed ? typed.name : '');
+    if (!degree && POSTGRADUATE.test(q)) {
+      setProblem('Index planner only works for undergraduate degrees for now.');
+      return document.getElementById('deg').focus();
+    }
     if (!degree) {
       setProblem(q ? 'Choose your degree from the list, or use what you typed.' : 'Type your degree first.');
       return document.getElementById('deg').focus();
@@ -48,6 +53,7 @@ function About() {
       listed = DEGREES.find((d) => d.name === degree);
     Store.set((s) => ({
       about: { degree, college: (listed && listed.college) || '', year, intake, join },
+      types: changed || (state.about && state.about.intake !== intake) ? {} : s.types, // types depend on both
       audit: changed && s.audit.mode === 'estimate' ? blankState().audit : s.audit,
     }));
     go('audit');
@@ -57,7 +63,7 @@ function About() {
     <main class="w ab">
       <div class="hh">
         <h1 tabindex="-1">What are you studying?</h1>
-        <p>This works for any NTU degree. You can change it later in My profile.</p>
+        <p>Index planner is for NTU undergraduates only for now. It doesn't cover Master's, PhD or part-time programmes.</p>
       </div>
       <div class="sd"></div>
       <form class="fm" onSubmit=${next} novalidate>
@@ -77,6 +83,7 @@ function About() {
           html`<div class="pk" role="group" aria-label="Matching degrees">
             ${matches.map((d) => option(d.name, d.college, () => choose(d.name)))}
             ${!matches.some((d) => d.name.toLowerCase() === q) &&
+            !POSTGRADUATE.test(q) &&
             option('Use "' + query.trim().slice(0, 80) + '"', "If your degree isn't listed", () => choose(query.trim().slice(0, 80)))}
           </div>`}
           <p class="got" role="status">
