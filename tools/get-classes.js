@@ -141,13 +141,15 @@ function readPage(html) {
 // NTU's Content of Courses page says which degrees, years and intakes can't take a course,
 // and which can't count it as a BDE or an MPE. Saved by course code, with only the lines NTU gives:
 // no (degrees it's closed to), years (years and intakes it's closed to), bde and mpe (degrees that
-// can't count it as one), not (courses it overlaps with), ue (1 if it's an elective for older intakes only)
+// can't count it as one), core (the same for Core), not (courses it overlaps with), pf (1 if it's Pass/Fail),
+// ue (1 if it's an elective for older intakes only)
 const RULE_LINES = [
   [/^Mutually exclusive with/i, 'not'],
   [/^Not available to Programme/i, 'no'],
   [/^Not available to all Programme/i, 'years'],
   [/^Not available as BDE/i, 'bde'],
   [/^Not available as PE/i, 'mpe'],
+  [/^Not available as Core/i, 'core'],
 ];
 function readRules(html) {
   const rules = {};
@@ -163,11 +165,23 @@ function readRules(html) {
     }
     if (!now) continue;
     if (/^Not offered as Broadening/i.test(label)) now.ue = 1;
+    if (/^Grade Type/i.test(label) && /^Pass/i.test(value)) now.pf = 1;
     if (label) line = (cells.length > 1 && RULE_LINES.find(([pattern]) => pattern.test(label)) || [])[1] || '';
     if (line && value) now[line] = now[line] && now[line] !== value ? now[line] + ', ' + value : value;
   }
   for (const code of Object.keys(rules)) if (!Object.keys(rules[code]).length) delete rules[code];
   return rules;
+}
+
+// The same page also has courses that aren't in the Class Schedule because NTU gives no class times
+// for them, such as CC0002. Saved as [code, name, AU].
+function readTitles(html) {
+  const found = [];
+  for (const row of html.split(/<tr\b[^>]*>/i).slice(1)) {
+    const [code = '', title = '', au = ''] = cellsOf(row);
+    if (/^[A-Z][A-Z0-9]{5,6}$/.test(code) && /^\d*\.\d( AU)?$/.test(au)) found.push([code, tidyName(title.replace(/[*~#^]+$/, '')), parseFloat(au) || 0]);
+  }
+  return found;
 }
 
 // ---- Reading NTU's exam timetable ----
@@ -275,24 +289,28 @@ async function getExams(semester) {
 }
 
 // The same ten searches as the Class Schedule, on the Content of Courses page.
-async function getRules(semester) {
+async function getRules(semester, courses) {
   const [, year, term] = semester.match(/^AY(\d{4}) Semester (\d)$/) || [];
-  if (!year) return {};
-  const all = {};
+  const all = {},
+    noTimes = new Map(),
+    has = new Set(courses.map((c) => c[0]));
+  if (!year) return { rules: all, noTimes: [] };
   for (let digit = 0; digit < 10; digit++) {
     await wait(PAUSE);
     const search = { acadsem: year + '_' + term, r_course_yr: '', r_subj_code: digit, boption: 'Search', acad: year, semester: term };
-    Object.assign(all, readRules(await ask('AUS_SUBJ_CONT.main_display1?' + new URLSearchParams(search))));
+    const page = await ask('AUS_SUBJ_CONT.main_display1?' + new URLSearchParams(search));
+    Object.assign(all, readRules(page));
+    for (const course of readTitles(page)) if (!has.has(course[0])) noTimes.set(course[0], course);
   }
-  return all;
+  return { rules: all, noTimes: [...noTimes.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1)) };
 }
 
 // Yesterday's file, in case one of NTU's other pages is down today.
 function oldFile(text) {
   const box = {};
   vm.runInNewContext(text, box);
-  const { exams, rules, lists } = box.NTU_CLASSES;
-  return { exams: exams || null, rules: rules ? fullRules(rules, lists) : null };
+  const { exams, rules, lists, noTimes } = box.NTU_CLASSES;
+  return { exams: exams || null, rules: rules ? fullRules(rules, lists) : null, noTimes: noTimes || [] };
 }
 
 // Many courses share the same long list of degrees, so each list is saved once and used by its number.
@@ -312,12 +330,13 @@ const rulesText = ({ lists, rules }) =>
   ',\n"lists": [\n ' + lists.map((x) => JSON.stringify(x)).join(',\n ') +
   '\n],\n"rules": {\n' + Object.keys(rules).map((code) => JSON.stringify(code) + ':' + JSON.stringify(rules[code])).join(',\n') + '\n}';
 
-const asFile = ({ semester, checked, exams = null, rules = null, courses }) =>
+const asFile = ({ semester, checked, exams = null, rules = null, noTimes = [], courses }) =>
   '// Made by tools/get-classes.js from NTU\'s Class Schedule. Don\'t edit this by hand.\n' +
   'var NTU_CLASSES = {\n"semester": ' + JSON.stringify(semester) + ',\n"checked": ' + JSON.stringify(checked) +
   ',\n"exams": ' +
   (exams ? '{\n' + Object.keys(exams).sort().map((code) => JSON.stringify(code) + ':' + JSON.stringify(exams[code])).join(',\n') + '\n}' : 'null') +
   (rules ? rulesText(shortRules(rules)) : '') +
+  ',\n"noTimes": ' + JSON.stringify(noTimes) +
   ',\n"courses": [\n' +
   courses.map((c) => JSON.stringify(c)).join(',\n') +
   '\n]};\n';
@@ -330,10 +349,10 @@ async function main() {
   if (!semester || courses.length < FEWEST || (sameSemester && courses.length < before * 0.7))
     throw Error(`Found only ${courses.length} courses, and there were ${before} before. Keeping the old file.`);
   // A problem with the exam page or the rules page never stops the classes from updating.
-  const last = sameSemester ? oldFile(old) : { exams: null, rules: null },
+  const last = sameSemester ? oldFile(old) : { exams: null, rules: null, noTimes: [] },
     kept = last.exams;
   let exams = kept,
-    rules = last.rules;
+    { rules, noTimes } = last;
   try {
     const found = await getExams(semester);
     if (Object.keys(found).length >= Object.keys(kept || {}).length * 0.7) exams = found;
@@ -342,19 +361,19 @@ async function main() {
     console.log('Exams: ' + error.message + '. Keeping the ones from last time.');
   }
   try {
-    const found = await getRules(semester),
-      count = Object.keys(found).length;
-    if (count >= Math.max(FEWEST, Object.keys(rules || {}).length * 0.7)) rules = found;
+    const found = await getRules(semester, courses),
+      count = Object.keys(found.rules).length;
+    if (count >= Math.max(FEWEST, Object.keys(rules || {}).length * 0.7)) ({ rules, noTimes } = found);
     else console.log(`Found rules for only ${count} courses. Keeping the ones from last time.`);
   } catch (error) {
     console.log('Rules: ' + error.message + '. Keeping the ones from last time.');
   }
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, asFile({ semester, checked: new Date().toISOString(), exams, rules, courses }));
+  fs.writeFileSync(FILE, asFile({ semester, checked: new Date().toISOString(), exams, rules, noTimes, courses }));
   console.log(`Saved ${courses.length} courses and ${Object.keys(exams || {}).length} exams and rules for ${Object.keys(rules || {}).length} courses, for ${semester}`);
 }
 
-module.exports = { readPage, readWeeks, readPrerequisite, readExams, readRules, asFile, oldFile };
+module.exports = { readPage, readWeeks, readPrerequisite, readExams, readRules, readTitles, asFile, oldFile };
 if (require.main === module)
   main().catch((error) => {
     console.error(error.message);
