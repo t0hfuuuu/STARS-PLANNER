@@ -39,20 +39,27 @@ function estimateRows(degreeName) {
 function named(text, about) {
   if (!text || !about) return '';
   const mine = (DEGREE_CODES[about.degree] || '').split(' ').map((c) => c.match(/^([A-Z]+)(?:\((.+)\))?$/)).filter(Boolean);
+  const entries = String(text).split(/,\s*/).map((entry) => entry.match(/^([A-Z]+)((?:\([^()]*\))*)(?: (\d))?$/)).filter(Boolean);
   let some = '';
-  for (const entry of String(text).split(/,\s*/)) {
-    const [, code, brackets, year] = entry.match(/^([A-Z]+)((?:\([^()]*\))*)(?: (\d))?$/) || [];
-    const degree = mine.find((m) => m[1] === code);
-    if (!degree || (year && Number(year) !== about.year)) continue;
-    const parts = (brackets.match(/[^()]+/g) || []).filter((part) => part !== 'NULL');
-    if (!parts.every((part) => isStream(part) || inGroup(part, about))) continue;
-    const stream = parts.find(isStream);
-    if (stream && degree[2] && stream !== degree[2]) continue;
-    if ((!stream || degree[2]) && degree === mine[0]) return 'yes';
-    some = 'some';
+  for (const [, code, own] of mine) {
+    const closed = new Set(); // the streams of this degree that NTU names
+    for (const [, c, brackets, year] of entries) {
+      if (c !== code || (year && Number(year) !== about.year)) continue;
+      const parts = brackets.match(/[^()]+/g) || [];
+      if (parts.every((part) => isStream(part) || inGroup(part, about))) closed.add(parts.find(isStream) || '');
+    }
+    if (!closed.size) continue;
+    // A name without a stream means the whole degree, unless NTU lists the streams next to it.
+    const listed = entries.some(([, c, brackets]) => c === code && (brackets.match(/[^()]+/g) || []).some((part) => isStream(part) && part !== 'NULL'));
+    const whole = closed.has('') && !listed,
+      all = STREAMS[code] ? STREAMS[code].every((s) => closed.has(s) || (s === 'NULL' && closed.has(''))) : closed.has('') || closed.has('NULL');
+    if (code === mine[0][1] && (own ? closed.has('') || closed.has(own) : whole || all)) return 'yes';
+    if (!own || closed.has(own)) some = 'some';
   }
   return some;
 }
+// Mechanical Engineering students are split into these streams, and the planner doesn't ask which one.
+const STREAMS = { ME: ['NULL', 'DES', 'IDMS', 'IMS', 'RMS'], MEEC: ['NULL', 'DES', 'IDMS', 'IMS', 'RMS'] };
 const isStream = (part) => !/^\d{4}-|Direct Entry$/.test(part);
 // '2011-2020', '2024-onwards', 'Direct Entry' or 'Non Direct Entry'
 function inGroup(part, { intake, join }) {
@@ -80,19 +87,32 @@ function closedTo(course, state) {
     degree = named(rules.no, about);
   if (degree === 'yes') return { why: "NTU doesn't open this to your degree" };
   const years = closedYears(rules.years, about);
-  if (years) return { why: years };
+  if (years) {
+    // Business courses often have one code for older intakes and another for newer ones.
+    const other = (course.not || []).map((code) => Classes.get(code)).find((c) => c && c.name === course.name && c.code !== course.code && !closedYears(c.rules.years, about) && !named(c.rules.no, about));
+    return { why: years + (other ? `. Take ${other.code} instead` : '') };
+  }
   return degree ? { some: true, why: "NTU doesn't open this to every specialisation in your degree" } : null;
 }
 
 // Is this course Core, MPE, BDE or part of ICC for this student? The answer depends on the degree.
 // "sure" means it comes from NTU's lists in data/types.js. When it's false, the student can change it.
+// When it's false and the student has confirmed the type, their answer is used, and "said" is true.
 function courseType(course, state) {
+  const type = typeFromNTU(course, state),
+    said = !type.sure && state.types && state.types[course.code];
+  return said ? { cat: said, sure: true, said: true, likely: type.cat } : type;
+}
+function typeFromNTU(course, state) {
   const type = typeInLists(course, state),
     rules = course.rules || {};
   // NTU can also say that a degree can't count a course as an MPE or a BDE.
   const noMpe = type.cat === 'mpe' && named(rules.mpe, state.about),
     noBde = named(rules.bde, state.about);
+  if (type.cat === 'core' && named(rules.core, state.about)) return { ...type, sure: false };
   if (noMpe === 'yes' && !noBde) return { cat: 'bde', sure: true };
+  if (type.cat === 'mpe' && noBde === 'yes' && !noMpe) return { cat: 'mpe', sure: true };
+  if (type.cat === 'bde' && noBde === 'yes' && !named(rules.mpe, state.about)) return { cat: 'mpe', sure: false };
   if (noMpe || (type.cat === 'bde' && noBde)) return { ...type, sure: false };
   return type;
 }
@@ -108,10 +128,7 @@ function typeInLists(course, state) {
     if (has(lists.ask)) return { cat: 'core', sure: false };
     if (has(lists.maybe)) return { cat: 'mpe', sure: false };
     if (PS_COURSE.test(code)) return { cat: 'ps', sure: true };
-    // A new course in a subject this degree takes electives from may be an MPE NTU hasn't listed yet.
-    const subject = code.slice(0, 2),
-      inSubject = (lists.mpe || '').split(' ').filter((c) => c.startsWith(subject)).length;
-    if (/^..[34]/.test(code) && inSubject >= 5) return { cat: 'mpe', sure: false };
+    // tools/get-types.js adds new courses from NTU's list for each degree, so anything else is a BDE.
     return { cat: 'bde', sure: true };
   }
   const known = (KNOWN_COURSES[code] || [])[2];
@@ -121,6 +138,31 @@ function typeInLists(course, state) {
   // unless the student already takes major courses with the same two letters.
   const mine = [...state.taken, ...state.now].some((c) => c.code.slice(0, 2) === code.slice(0, 2) && ['core', 'mpe'].includes(c.cat));
   return { cat: course.bde && !mine ? 'bde' : guess, sure: false };
+}
+
+// What students confirmed, for the admin page: [{ degree, code, answers: { mpe: 4, bde: 1 }, total }, …], most answers first.
+// Courses NTU's lists have settled since then are left out.
+function countAnswers(states) {
+  const found = new Map();
+  for (const { about, types } of states) {
+    if (!about || !COURSE_TYPES[about.degree]) continue;
+    for (const [code, cat] of Object.entries(types || {})) {
+      if (typeInLists({ code }, { about, taken: [], now: [] }).sure) continue;
+      const key = about.degree + '|' + code;
+      if (!found.has(key)) found.set(key, { degree: about.degree, code, answers: {}, total: 0 });
+      const row = found.get(key);
+      row.answers[cat] = (row.answers[cat] || 0) + 1;
+      row.total++;
+    }
+  }
+  return [...found.values()].sort((a, b) => b.total - a.total || a.degree.localeCompare(b.degree) || (a.code < b.code ? -1 : 1));
+}
+// The change to make in data/types.js once a type is settled.
+function howToSettle(degree, code, cat) {
+  const lists = COURSE_TYPES[degree] || {},
+    from = (lists.ask || '').split(' ').includes(code) ? 'ask' : 'maybe',
+    to = ['cc', 'csl'].includes(cat) ? 'ps' : cat;
+  return `In data/types.js, under '${degree}', move ${code} from ${from} to ${to}.${lists[to] ? '' : ` Add a ${to} line first.`}`;
 }
 
 // Can the student take this course next semester?
@@ -162,4 +204,4 @@ const namesOf = (list) => {
   return codes.length < 2 ? codes.join('') : codes.slice(0, -1).join(', ') + ' and ' + codes[codes.length - 1];
 };
 
-if (typeof module !== 'undefined') module.exports = { progress, estimateRows, courseType, canTake, sumAU };
+if (typeof module !== 'undefined') module.exports = { progress, estimateRows, courseType, countAnswers, howToSettle, canTake, sumAU };
