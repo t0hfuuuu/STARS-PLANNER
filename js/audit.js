@@ -69,7 +69,7 @@ const TYPES = { C: 'core', CORE: 'core', PE: 'mpe', MPE: 'mpe', BDE: 'bde', UE: 
 const PS_COURSE = /^(ML0015|HW0[12]\d\d|[A-Z]{2}39[123]0)$/;
 
 function guessCategory(code, year = 0) {
-  if (/^(CC\d{4}|ML0004|NH0003|NH0007|SP0061)$/.test(code)) return 'cc';
+  if (/^(CC\d{4}|ML0004|NH0003|NH0007|SP0061|ET0001|HY0001|ML0003)$/.test(code)) return 'cc'; // the last three are GER Core, for older intakes
   if (/^(CL\d{4}|NH0001)$/.test(code)) return 'csl';
   if (/^(ML0015|HW0188|HW0288|SC100[123]|[A-Z]{2}39[12]0)$/.test(code)) return 'ps'; // 3910 and 3920 are internships
   if (/^L[A-Z]\d/.test(code)) return 'bde';
