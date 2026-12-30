@@ -2,8 +2,9 @@
 const EMAIL_DOMAIN = 'e.ntu.edu.sg',
   MIN_PASSWORD = 6;
 const KEEP_MONTHS = 18; // profiles not used for this long can be deleted
-const PRIVACY_DATE = '27 December 2026'; // change this whenever the privacy page changes
+const PRIVACY_DATE = '30 December 2026'; // change this whenever the privacy page changes
 const CONTACT = typeof contactEmail === 'string' ? contactEmail.trim() : ''; // set in firebase-config.js
+const REPORT_PAGE = 'https://github.com/t0hfuuuu/STARS-PLANNER/issues/new'; // where students without an account can send a course type
 const PASSWORD_RULES = [
   [`${MIN_PASSWORD} or more characters`, (p) => p.length >= MIN_PASSWORD],
   ['An upper case letter', (p) => /[A-Z]/.test(p)],
