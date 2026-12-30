@@ -3145,14 +3145,240 @@
     "· Total Academic Units (AU): CSC pairings — 140–145 AU | CE pairings — 141–146 AU | CE + Data Analytics — 156 AU | DSAI + Sustainability — 141 AU"
    ]
   },
-  "computing/admissions/undergraduate-programmes/curriculum-structure": {
-   "failed": 1
+  "cee/students/undergraduate/programme/cee/course-content": {
+   "courses": [
+    "CV0003",
+    "CV1011",
+    "CV1012",
+    "CV1013",
+    "CV1014",
+    "CV1711",
+    "CV2011",
+    "CV2012",
+    "CV2013",
+    "CV2014",
+    "CV2019",
+    "CV2020",
+    "CV2711",
+    "CV2712",
+    "CV3011",
+    "CV3012",
+    "CV3013",
+    "CV3014",
+    "CV3016",
+    "CV3017",
+    "CV4012",
+    "CV4101",
+    "CV4102",
+    "CV4104",
+    "CV4107",
+    "CV4110",
+    "CV4111",
+    "CV4112",
+    "CV4113",
+    "CV4116",
+    "CV4120",
+    "CV4121",
+    "CV4711",
+    "CV4911",
+    "CV4915",
+    "CV6103",
+    "CV6107",
+    "CV6108",
+    "CV6213",
+    "CV6216",
+    "CV6217",
+    "CV6311",
+    "CV6312",
+    "CV6313",
+    "CV6314",
+    "CV6315",
+    "EG1001",
+    "EN4104",
+    "EN4107"
+   ],
+   "files": [],
+   "lines": [
+    "CV0003 – Introduction to Data Science and Artificial Intelligence 3 AU · 39 contact hours · Pre-requisite: CV1014 Course Overview",
+    "CV1011 – Mechanics of Materials 4 AU · 52 contact hours Course Overview",
+    "CV1012 – Fluid Mechanics 3 AU · 39 contact hours Course Overview",
+    "CV1013 – Civil Engineering Materials 3 AU · 39 contact hours Course Overview",
+    "CV1014 – Introduction to Computational Thinking 3 AU · 39 contact hours Course Overview",
+    "CV1711 – Engineering Drawing and 3D Building Information Modelling 1 AU · 39 contact hours Course Overview",
+    "CV2011 – Structural Analysis 1 3 AU · 39 contact hours Course Overview",
+    "CV2012 – Structural Analysis II 3 AU · 39 contact hours · Pre-requisite: CV2011 Course Overview",
+    "CV2013 – Engineering Geology & Soil Mechanics 3 AU · 39 contact hours Course Overview",
+    "CV2014 – Geotechnical Engineering 3 AU · 39 contact hours · Pre-requisite: CV2013 Course Overview",
+    "CV2019 – Matrix Algebra and Computational Methods 3 AU · 39 contact hours Course Overview",
+    "CV2020 – Water Resources Engineering 3 AU · 39 contact hours · Pre-requisite: CV1012 Course Overview",
+    "CV2711 – Civil Engineering Laboratory A 1 AU · 30 contact hours Course Overview",
+    "CV2712 – Civil Engineering Laboratory B 1 AU · 30 contact hours Course Overview",
+    "CV3011 – Solid and Hazardous Waste Management 3 AU · 39 contact hours · Pre-requisite: CV2011 Course Overview",
+    "CV3012 – Steel Design 3 AU · 39 contact hours · Pre-requisite: CV2011 Course Overview",
+    "CV3013 – Foundation Engineering 3 AU · 39 contact hours · Pre-requisite: CV2013 & CV2014 Course Overview",
+    "CV3014 – Transportation Engineering 3 AU · 39 contact hours Course Overview",
+    "CV3016 – Construction Technology and Processes 3 AU · 39 contact hours Course Overview",
+    "CV3017 – Urban Water Circularity 3 AU · 39 contact hours · Pre-requisite: CV1012 Course Overview",
+    "CV4012 – Project Planning & Management 2 AU · 26 contact hours Course Overview",
+    "CV4102 – Advanced Steel Design 3 AU · 39 contact hours · Pre-requisite: CV3012 Course Overview",
+    "CV4104 – Bridge Engineering 3 AU · 39 contact hours · Pre-requisite: CV3011 & CV3012 Course Overview",
+    "CV4107 – Sustainable Project Economics and Finance 3 AU · 39 contact hours Course Overview",
+    "CV4110 – Excavation & Retaining Walls 3 AU · 39 contact hours · Pre-requisite: CV3013 Course Overview",
+    "CV4111 – Ground Engineering 3 AU · 39 contact hours · Pre-requisite: CV2014 Course Overview",
+    "CV4112 – Traffic Engineering 3 AU · 39 contact hours · Pre-requisite: CV3014 Course Overview",
+    "CV4113 – Highway Engineering 3 AU · 39 contact hours · Pre-requisite: CV3014 Course Overview",
+    "CV4116 – Coastal Engineering 3 AU · 39 contact hours · Pre-requisite: CV2020 Course Overview",
+    "CV4120 – Advanced Reinforced Concrete Design 3 AU · 39 contact hours · Pre-requisite: CV3011 Course Overview",
+    "CV4121 – Inland and Coastal Flood Management 3 AU · 39 contact hours · Pre-requisite: CV2020 Course Overview",
+    "CV4711 – Seminars on Built Environment 1 AU ·13 contact hours Course Overview",
+    "CV4911 – Final Year Project 8 AU ·288 contact hours · Pre-requisite: Year 4 Standing Course Overview",
+    "CV4915 – Integrated Project Planning, Design, and Management 5 AU ·47 contact hours · Pre-requisite: Year 4 Standing Course Overview",
+    "CV6107 – Behaviour and Design of Steel and Composite Structures 3 AU · 39 contact hours · Pre-requisite: Year 4 Standing & Min CGPA 4 Course Overview",
+    "CV6108 – Analysis and Design of Tall Buildings 3 AU · 39 contact hours · Pre-requisite: Nil Topics Covered",
+    "CV6213 – Construction Technology 3 AU · 39 contact hours · Pre-requisite: Nil Topics Covered",
+    "CV6216 – Techniques of Project Planning & Control 3 AU · 39 contact hours · Pre-requisite: Nil Topics Covered",
+    "CV6217 – Information Technology in Construction 3 AU · 39 contact hours · Pre-requisite: Nil Topics Covered",
+    "CV6311 – Soil Behavior and Engineering Properties 3 AU · 39 contact hours · Pre-requisite: CV2013 & CV2014 Topics Covered",
+    "CV6312 – Slope Stability and Ground Improvement 3 AU · 39 contact hours · Pre-requisite: CV2013 & CV2014 Topics Covered",
+    "CV6313 – Shallow and Deep Foundations 3 AU · 39 contact hours · Pre-requisite: Nil Topics Covered",
+    "CV6314 – Excavation & Earth Retaining Systems 3 AU · 39 contact hours · Pre-requisite: Nil Topics Covered",
+    "CV6315 – Engineering Geology and Rock Engineering 3 AU · 39 contact hours · Pre-requisite: Nil Topics Covered",
+    "Core Courses EG1001 – Engineers in Society 2 AU · 26 contact hours Course Overview",
+    "EN4104 – Environmental Hydraulics 3 AU · 39 contact hours · Pre-requisite: CV2020 Course Overview",
+    "EN4107 – Sustainability Management and Reporting 3 AU · 39 contact hours Course Overview",
+    "Major Prescribed Electives (MPEs) CV4101 – Structural Analysis III 3 AU · 39 contact hours · Pre-requisite: CV2012 Course Overview"
+   ]
   },
-  "cee/admissions/undergraduate/curriculum": {
-   "failed": 1
+  "cee/students/undergraduate/programme/ene/content": {
+   "courses": [
+    "CV0003",
+    "CV1012",
+    "CV1014",
+    "CV1711",
+    "CV2020",
+    "CV3016",
+    "CV4107",
+    "CV4116",
+    "CV4121",
+    "EG1001",
+    "EN1001",
+    "EN2002",
+    "EN2003",
+    "EN2004",
+    "EN2005",
+    "EN2711",
+    "EN2712",
+    "EN3001",
+    "EN3002",
+    "EN3003",
+    "EN3004",
+    "EN3006",
+    "EN3007",
+    "EN4001",
+    "EN4002",
+    "EN4003",
+    "EN4004",
+    "EN4102",
+    "EN4104",
+    "EN4107",
+    "EN4711",
+    "EN4911",
+    "EN4915"
+   ],
+   "files": [],
+   "lines": [
+    "CV0003 – Introduction to Data Science and Artificial Intelligence 3 AU · 39 contact hours · Pre-requisite: CV1014 Course Overview",
+    "CV1012 – Fluid Mechanics 3 AU · 39 contact hours Course Overview",
+    "CV1014 – Introduction to Computational Thinking 3 AU · 39 contact hours Course Overview",
+    "CV1711 – Engineering Drawing and 3D Building Information Modelling 1 AU · 39 contact hours Course Overview",
+    "CV2020 – Water Resources Engineering 3 AU · 39 contact hours · Pre-requisite: CV1012 Course Overview",
+    "CV4107 – Sustainable Project Economics and Finance 3 AU · 39 contact hours Course Overview",
+    "CV4116 – Coastal Engineering 3 AU · 39 contact hours · Pre-requisite: CV2020 Course Overview",
+    "CV4121 – Inland and Coastal Flood Management 3 AU · 39 contact hours · Pre-requisite: CV2020 Course Overview",
+    "Core Courses EG1001 – Engineers in Society 2 AU · 26 contact hours Course Overview",
+    "EN1001 – Environmental Chemistry 3 AU · 39 contact hours Course Overview",
+    "EN2002 – Microbiological Principles of Environmental Engineering 3 AU · 39 contact hours Course Overview",
+    "EN2003 – Water Supply Engineering 3 AU · 39 contact hours · Pre-requisite: CV1012 Course Overview",
+    "EN2004 – Geo-Environment and Soil Mechanics 3 AU · 39 contact hours Course Overview",
+    "EN2005 – Environmental, Health and Safety Management 3 AU · 39 contact hours Course Overview",
+    "EN2711 – Environmental Engineering Laboratory A 1 AU · 30 contact hours Course Overview",
+    "EN2712 – Environmental Engineering Laboratory B 1 AU · 30 contact hours Course Overview",
+    "EN3001 – Solid and Hazardous Waste Management 3 AU · 39 contact hours · Pre-requisite: Year 3 Standing Course Overview",
+    "EN3002 – Wastewater Engineering 3 AU · 39 contact hours · Pre-requisite: Year 3 Standing Course Overview",
+    "EN3003 – Environmental Transport Processes 3 AU · 39 contact hours · Pre-requisite: Year 3 Standing Course Overview",
+    "EN3004 – Air Pollution Control Engineering 3 AU · 39 contact hours · Pre-requisite: Year 3 Standing Course Overview",
+    "EN3006 – Energy Resources Engineering 3 AU · 39 contact hours Course Overview",
+    "EN3007 – Sustainability Management and Reporting 3 AU · 39 contact hours Course Overview",
+    "EN4001 – Environmental Impact Assessment & Monitoring 3 AU · 39 contact hours · Pre-requisite: Year 4 Standing Course Overview",
+    "EN4002 – Environmental Systems Analysis 3 AU · 39 contact hours · Pre-requisite: Year 3 Standing Course Overview",
+    "EN4003 – Environmental Systems Analysis 3 AU · 39 contact hours · Pre-requisite: Year 3 Standing Course Overview",
+    "EN4004 – Membranes for Environmental Applications 3 AU · 39 contact hours · Pre-requisite: Year 3 Standing Course Overview",
+    "EN4102 – Membranes for Environmental Applications 3 AU · 39 contact hours · Pre-requisite: Year 3 Standing Course Overview",
+    "EN4104 – Environmental Hydraulics 3 AU · 39 contact hours · Pre-requisite: CV2020 Course Overview",
+    "EN4107 – Sustainability Management and Reporting 3 AU · 39 contact hours Course Overview",
+    "EN4711 – Seminars on Built Environment 1 AU ·13 contact hours Course Overview",
+    "EN4911 – Final Year Project 8 AU ·288 contact hours · Pre-requisite: Year 4 Standing Course Overview",
+    "EN4915 – Integrated Project Planning, Design, and Management 5 AU ·47 contact hours · Pre-requisite: Year 4 Standing Course Overview",
+    "Major Prescribed Electives (MPEs) CV3016 – Construction Technology and Processes 3 AU · 39 contact hours Course Overview"
+   ]
   },
-  "cee/admissions/undergraduate/cee/structure": {
-   "failed": 1
+  "cee/students/undergraduate/programme/ms/content": {
+   "courses": [
+    "CV0003",
+    "CV1014",
+    "CV4107",
+    "EN4107",
+    "MT0001",
+    "MT0003",
+    "MT1001",
+    "MT1003",
+    "MT1004",
+    "MT2002",
+    "MT2003",
+    "MT2004",
+    "MT2005",
+    "MT3001",
+    "MT3002",
+    "MT3003",
+    "MT3004",
+    "MT3006",
+    "MT4001",
+    "MT4002",
+    "MT4003",
+    "MT4008",
+    "MT4101",
+    "MT4102",
+    "MT4103",
+    "UN2030"
+   ],
+   "files": [],
+   "lines": [
+    "CV0003 – Introduction to Data Science and Artificial Intelligence 3 AU · 39 contact hours · Pre-requisite: CV1014 Course Overview",
+    "Core Courses CV1014 – Introduction to Computational Thinking 3 AU · 39 contact hours Course Overview",
+    "EN4107 – Sustainability Management and Reporting 3 AU · 39 contact hours Course Overview",
+    "MT0001 – Shipping and The Environment 4 AU · 52 contact hours Course Overview",
+    "MT0003 – Professional & Society 2 AU · 26 contact hours Course Overview",
+    "MT1001 – Mathematics I for Maritime Studies 3 AU · 39 contact hours Course Overview",
+    "MT1003 – Trade Practice and Incoterms 3 AU · 39 contact hours Course Overview",
+    "MT1004 – Introduction to Meteorology and Oceanography 3 AU · 39 contact hours Course Overview",
+    "MT2002 – Shipping Economics 3 AU · 39 contact hours Course Overview",
+    "MT2003 – Maritime Technology 3 AU · 39 contact hours Course Overview",
+    "MT2004 – Mathematics II for Maritime Studies 3 AU · 39 contact hours·Pre-requisites: MT1001 Course Overview",
+    "MT2005 – Port Economics 3 AU · 39 contact hours Course Overview",
+    "MT3001 – Maritime Law 3 AU · 39 contact hours Course Overview",
+    "MT3002 – Introduction to Marine Insurance 3 AU · 39 contact hours Course Overview",
+    "MT3003 – Organisation of a Ship Owning Entity 3 AU · 39 contact hours Course Overview",
+    "MT3004 – Shipping Management 3 AU · 39 contact hours Course Overview",
+    "MT3006 – Ship Chartering 3 AU · 39 contact hours Course Overview",
+    "MT4001 – Shipping Logistics 3 AU · 39 contact hours Course Overview",
+    "MT4002 – Essentials of Project Management 3 AU · 39 contact hours Course Overview",
+    "MT4003 – Maritime Strategy 3 AU · 39 contact hours Course Overview",
+    "MT4008 – Capstone Project in Maritime Studies 5 AU · 64 contact hours· Pre-requisites: Year 4 Standing Course Overview",
+    "MT4101 – Intermodal Transportation 3 AU · 39 contact hours Course Overview",
+    "MT4102 – Distribution & Warehousing 3 AU · 39 contact hours Course Overview",
+    "MT4103 – Port Planning and Operations 3 AU · 39 contact hours Course Overview",
+    "Major Prescribed Electives (MPEs) CV4107 – Sustainable Project Economics and Finance 3 AU · 39 contact hours Course Overview"
+   ]
   },
   "mae/admissions/current-students/undergraduate/special-programmes": {
    "courses": [
@@ -3933,35 +4159,261 @@
     "6. BFA AU Requirement and Classification (USP) (2nd Major) (pdf) Download 6. BFA AU Requirement and Classification (USP) (2nd Major) (166 KB)"
    ]
   },
-  "education/undergraduate-programme/chinese-and-english": {
-   "failed": 1
+  "education/undergraduate-programme/bachelor-of-arts-(hons)-in-double-major---chinese-and-english": {
+   "courses": [
+    "HC1001",
+    "HC1002",
+    "HC2006",
+    "HC3003",
+    "HL1001",
+    "HL1002",
+    "HL1003",
+    "HL1005",
+    "HL1006",
+    "HL2024"
+   ],
+   "files": [],
+   "lines": [
+    "Care, Serve, Learn 3 AUs",
+    "Core [12 AUs]",
+    "ICC Common Cores 14 AUs",
+    "ICC Professional Series 11 AUs",
+    "Major Prescribed Electives [30 AUs]",
+    "To graduate, students must complete two (2) categories of requirement, totalling at least 138 Academic Units (AUs):"
+   ]
   },
-  "education/undergraduate-programme/chinese-and-linguistics-and-multilingual-studies": {
-   "failed": 1
+  "education/undergraduate-programme/bachelor-of-arts-(hons)-in-double-major---chinese-and-linguistics-and-multilingual-studies": {
+   "courses": [
+    "HC1001",
+    "HC1002",
+    "HC2001",
+    "HC2003",
+    "HC2004",
+    "HC2006",
+    "HC3001",
+    "HC3002",
+    "HC3003",
+    "HG1001",
+    "HG2003",
+    "HG2020",
+    "HG2034",
+    "HG3000",
+    "HG4000"
+   ],
+   "files": [],
+   "lines": [
+    "Care, Serve, Learn 3 AUs",
+    "Core [12 AUs]",
+    "ICC Common Core 14 AUs",
+    "ICC Professional Series 11 AUs",
+    "Major Prescribed Electives [30 AUs]",
+    "To graduate, students must complete two (2) categories of requirement, totalling at least 138 Academic Units (AUs):"
+   ]
   },
-  "education/undergraduate-programme/english-literature-and-art-history": {
-   "failed": 1
+  "education/undergraduate-programme/bachelor-of-arts-(hons)-in-double-major---english-literature-and-art-history": {
+   "courses": [
+    "HH3001",
+    "HL1001",
+    "HL1002",
+    "HL1003",
+    "HL1005",
+    "HL1006",
+    "HL2024",
+    "HR1001",
+    "HR1003",
+    "HR1004",
+    "HR2001"
+   ],
+   "files": [],
+   "lines": [
+    "Care, Serve, Learn 3 AUs",
+    "Core [12 AUs]",
+    "ICC Common Core 14 AUs",
+    "ICC Professional Series 11 AUs",
+    "Major Prescribed Electives [30 AUs]",
+    "To graduate, students must complete two (2) categories of requirement, totalling at least 138 Academic Units (AUs):"
+   ]
   },
-  "education/undergraduate-programme/english-and-history": {
-   "failed": 1
+  "education/undergraduate-programme/bachelor-of-arts-(hons)-in-double-major---english-and-history": {
+   "courses": [
+    "HH1001",
+    "HH1002",
+    "HH1003",
+    "HH2001",
+    "HH3001",
+    "HL1001",
+    "HL1002",
+    "HL1003",
+    "HL1005",
+    "HL1006",
+    "HL2024"
+   ],
+   "files": [],
+   "lines": [
+    "Care, Serve, Learn 3 AUs",
+    "Core [12 AUs]",
+    "ICC Common Core 14 AUs",
+    "ICC Professional Series 11 AUs",
+    "Major Prescribed Electives [30 AUs]",
+    "To graduate, students must complete two (2) categories of requirement, totalling at least 138 Academic Units (AUs):"
+   ]
   },
-  "education/undergraduate-programme/english-and-philosophy": {
-   "failed": 1
+  "education/undergraduate-programme/bachelor-of-arts-(hons)-in-double-major---english-and-philosophy": {
+   "courses": [
+    "HL1001",
+    "HL1002",
+    "HL1003",
+    "HL1005",
+    "HL1006",
+    "HL2024",
+    "HY1001",
+    "HY1002",
+    "HY2003",
+    "HY2005",
+    "HY2010",
+    "HY2012",
+    "HY3011",
+    "HY4000"
+   ],
+   "files": [],
+   "lines": [
+    "Care, Serve, Learn 3 AUs",
+    "Core [12 AUs]",
+    "ICC Common Core 14 AUs",
+    "ICC Professional Series 11 AUs",
+    "Major Prescribed Electives [30 AUs]",
+    "To graduate, students must complete two (2) categories of requirement, totalling at least 138 Academic Units (AUs):"
+   ]
   },
-  "education/undergraduate-programme/history-and-chinese": {
-   "failed": 1
+  "education/undergraduate-programme/bachelor-of-arts-(hons)-in-double-major---history-and-chinese": {
+   "courses": [
+    "HC1001",
+    "HC1002",
+    "HC2001",
+    "HC2003",
+    "HC2004",
+    "HC2006",
+    "HC3001",
+    "HC3003",
+    "HH1001",
+    "HH1002",
+    "HH1003",
+    "HH2001",
+    "HH3001"
+   ],
+   "files": [],
+   "lines": [
+    "Care, Serve, Learn 3 AUs",
+    "Core [12 AUs]",
+    "ICC Common Core 14 AUs",
+    "ICC Professional Series 11 AUs",
+    "Major Prescribed Electives [30 AUs]",
+    "To graduate, students must complete two (2) categories of requirement, totalling at least 138 Academic Units (AUs):"
+   ]
   },
-  "education/undergraduate-programme/history-and-linguistics-and-multilingual-studies": {
-   "failed": 1
+  "education/undergraduate-programme/bachelor-of-arts-(hons)-in-double-major---history-and-linguistics-and-multilingual-studies": {
+   "courses": [
+    "HG1001",
+    "HG2003",
+    "HG2020",
+    "HG2034",
+    "HG3000",
+    "HG4000",
+    "HH1001",
+    "HH1002",
+    "HH1003",
+    "HH2001",
+    "HH3001"
+   ],
+   "files": [],
+   "lines": [
+    "Care, Serve, Learn 3 AUs",
+    "Core [12 AUs]",
+    "ICC Common Core 14 AUs",
+    "ICC Professional Series 11 AUs",
+    "Major Prescribed Electives [30 AUs]",
+    "Major Prescribed Electives [30 AUs]|",
+    "To graduate, students must complete two (2) categories of requirement, totalling at least 138 Academic Units (AUs):"
+   ]
   },
-  "education/undergraduate-programme/linguistics-and-multilingual-studies-and-english": {
-   "failed": 1
+  "education/undergraduate-programme/bachelor-of-arts-(hons)-in-double-major---linguistics-and-multilingual-studies-and-english": {
+   "courses": [
+    "HG1001",
+    "HG2003",
+    "HG2020",
+    "HG2034",
+    "HG3000",
+    "HG4000",
+    "HL1001",
+    "HL1002",
+    "HL1003",
+    "HL1005",
+    "HL1006",
+    "HL2024"
+   ],
+   "files": [],
+   "lines": [
+    "Care, Serve, Learn 3 AUs",
+    "Core [12 AUs]",
+    "ICC Common Core 14 AUs",
+    "ICC Professional Series 11 AUs",
+    "Major Prescribed Electives [30 AUs]",
+    "To graduate, students must complete two (2) categories of requirement, totalling at least 138 Academic Units (AUs):"
+   ]
   },
-  "education/undergraduate-programme/linguistics-and-multilingual-studies-and-philosophy": {
-   "failed": 1
+  "education/undergraduate-programme/bachelor-of-arts-(hons)-in-double-major---linguistics-and-multilingual-studies-and-philosophy": {
+   "courses": [
+    "HG1001",
+    "HG2003",
+    "HG2020",
+    "HG2034",
+    "HG3000",
+    "HG4000",
+    "HY1001",
+    "HY1002",
+    "HY2003",
+    "HY2012",
+    "HY3011",
+    "HY4000"
+   ],
+   "files": [],
+   "lines": [
+    "Care, Serve, Learn 3 AUs",
+    "Core [12 AUs]",
+    "ICC Common Core 14 AUs",
+    "ICC Professional Series 11 AUs",
+    "Major Prescribed Electives [30 AUs]",
+    "Prescribed Electives [30 AUs]",
+    "To graduate, students must complete two (2) categories of requirement, totalling at least 138 Academic Units (AUs):"
+   ]
   },
-  "education/undergraduate-programme/philosophy-and-chinese": {
-   "failed": 1
+  "education/undergraduate-programme/bachelor-of-arts-(hons)-in-double-major---philosophy-and-chinese": {
+   "courses": [
+    "HC1001",
+    "HC1002",
+    "HC2001",
+    "HC2003",
+    "HC2004",
+    "HC2006",
+    "HC3001",
+    "HC3003",
+    "HY1001",
+    "HY1002",
+    "HY2002",
+    "HY2003",
+    "HY2005",
+    "HY2010",
+    "HY4000"
+   ],
+   "files": [],
+   "lines": [
+    "Care, Serve, Learn 3 AUs",
+    "Core [12 AUs]",
+    "ICC Common Core 14 AUs",
+    "ICC Professional Series 11 AUs",
+    "Major Prescribed Electives [30 AUs]",
+    "To graduate, students must complete two (2) categories of requirement, totalling at least 138 Academic Units (AUs):"
+   ]
   },
   "education/undergraduate-programme/bachelor-of-social-sciences-(hons)-in-double-major---economics-and-media-analytics": {
    "courses": [
