@@ -1,7 +1,7 @@
 // Keeps data/types.js up to date: which courses each degree can take, and whether they are Core, MPE,
 // Professional Series or BDE for that degree. GitHub runs it every morning (.github/workflows/types.yml).
 //
-// 1. NTU's Class Schedule lists the courses for each degree. A new course there is added to that degree.
+// 1. NTU's Class Schedule and Content of Courses pages list the courses for each degree. A new course there is added to that degree.
 //    One seventh of the lists are read each day, so every degree is read once a week. On a day when NTU
 //    has added new courses, or started a new semester, all of them are read.
 // 2. Each school's curriculum pages say what type a course is. When NTU changes a type, the degree's
@@ -16,7 +16,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { readPage: readSchedule } = require('./get-classes.js');
+const { readPage: readSchedule, readTitles } = require('./get-classes.js');
 const { DEGREE_CODES } = require('../js/degrees.js');
 
 const NTU = process.env.NTU || 'https://www.ntu.edu.sg/';
@@ -35,6 +35,7 @@ const PROGRAMMES = Object.fromEntries(Object.entries(DEGREE_CODES).map(([name, c
 const NOT_DEGREES = 'MLOAD GLOAD GERP CNY USP TAIS NGLP COMP ENG EP MAEC BSOT BUSS BUSD'.split(' ');
 
 const DEGREE = 'education/undergraduate-programme/',
+  DOUBLE = DEGREE + 'bachelor-of-arts-(hons)-in-double-major---',
   CCDS = 'docs/librariesprovider118/ug/',
   CEE = 'media/docs/librariesprovider117/curriculum/',
   CCEB = 'media/docs/cceblibraries/ruying/',
@@ -107,9 +108,9 @@ const TYPED = [
 // "names" marks the ones without codes.
 const WATCHED = [
   ['Computing degrees, AU for each type', 'computing/discover-ccds/curriculum', 'names'],
-  ['Computing degrees', 'computing/admissions/undergraduate-programmes/curriculum-structure'],
-  ['Civil, Environmental and Maritime', 'cee/admissions/undergraduate/curriculum'],
-  ['Civil Engineering', 'cee/admissions/undergraduate/cee/structure'],
+  ['Civil Engineering', 'cee/students/undergraduate/programme/cee/course-content'],
+  ['Environmental Engineering', 'cee/students/undergraduate/programme/ene/content'],
+  ['Maritime Studies', 'cee/students/undergraduate/programme/ms/content'],
   ['Mechanical, Aerospace and Robotics', MAE + 'special-programmes'],
   ['Bioengineering, Chemical Engineering and Chemistry', 'cceb/admissions/undergraduates/curricula'],
   ['Electrical and Electronic Engineering', 'eee/admissions/programmes/undergraduate-programmes/curriculum-(eee)', 'names'],
@@ -123,16 +124,16 @@ const WATCHED = [
   ['Public Policy and Global Affairs', 'sss/about-us/public-policy-and-global-affairs/public-policy-and-global-affairs-curriculum/BSocSci-in-PPGA'],
   ['Communication Studies', DEGREE + 'bachelor-of-communication-studies'],
   ['Art, Design & Media', 'adm/programmes/undergraduate-programmes/bachelor-of-fine-arts-programmes/curriculum-aus-distribution'],
-  ['Chinese and English', DEGREE + 'chinese-and-english'],
-  ['Chinese and Linguistics & Multilingual Studies', DEGREE + 'chinese-and-linguistics-and-multilingual-studies'],
-  ['English Literature and Art History', DEGREE + 'english-literature-and-art-history'],
-  ['English and History', DEGREE + 'english-and-history'],
-  ['English and Philosophy', DEGREE + 'english-and-philosophy'],
-  ['History and Chinese', DEGREE + 'history-and-chinese'],
-  ['History and Linguistics & Multilingual Studies', DEGREE + 'history-and-linguistics-and-multilingual-studies'],
-  ['Linguistics & Multilingual Studies and English', DEGREE + 'linguistics-and-multilingual-studies-and-english'],
-  ['Linguistics & Multilingual Studies and Philosophy', DEGREE + 'linguistics-and-multilingual-studies-and-philosophy'],
-  ['Philosophy and Chinese', DEGREE + 'philosophy-and-chinese'],
+  ['Chinese and English', DOUBLE + 'chinese-and-english'],
+  ['Chinese and Linguistics & Multilingual Studies', DOUBLE + 'chinese-and-linguistics-and-multilingual-studies'],
+  ['English Literature and Art History', DOUBLE + 'english-literature-and-art-history'],
+  ['English and History', DOUBLE + 'english-and-history'],
+  ['English and Philosophy', DOUBLE + 'english-and-philosophy'],
+  ['History and Chinese', DOUBLE + 'history-and-chinese'],
+  ['History and Linguistics & Multilingual Studies', DOUBLE + 'history-and-linguistics-and-multilingual-studies'],
+  ['Linguistics & Multilingual Studies and English', DOUBLE + 'linguistics-and-multilingual-studies-and-english'],
+  ['Linguistics & Multilingual Studies and Philosophy', DOUBLE + 'linguistics-and-multilingual-studies-and-philosophy'],
+  ['Philosophy and Chinese', DOUBLE + 'philosophy-and-chinese'],
   ['Economics and Media Analytics', DEGREE + 'bachelor-of-social-sciences-(hons)-in-double-major---economics-and-media-analytics'],
   ['Business (Single Major)', BBUS + 'single-major', 'names'],
   ['Business (Double Major)', BBUS + 'double-major', 'names'],
@@ -142,7 +143,7 @@ const WATCHED = [
 
 // ---- data/types.js ----
 
-const LISTS = ['core', 'mpe', 'ps', 'ask', 'maybe'];
+const LISTS = ['core', 'mpe', 'ps', 'bde', 'ask', 'maybe'];
 const words = (text) => (text || '').split(' ').filter(Boolean);
 const unique = (list) => [...new Set(list)].sort();
 
@@ -167,11 +168,11 @@ function saveTypes(text, degrees) {
 }
 
 // The same for every degree, so they aren't in the lists: Common Core, Care Serve Learn, writing and internships.
-const SAME_FOR_ALL = /^(CC\d{4}|ML0004|ML0015|NH000\d|SP0061|CL\d{4}|HW\d{4}|HB\d{4}|RE0011|[A-Z]{2}39[123]0)$/;
+const SAME_FOR_ALL = /^(CC\d{4}|ET0001|HY0001|ML0003|ML0004|ML0015|NH000\d|SP0061|CL\d{4}|HW\d{4}|HB\d{4}|RE0011|[A-Z]{2}39[123]0)$/;
 
-const listOf = (lists, code) => LISTS.find((l) => lists[l].has(code)) || 'bde';
+const listOf = (lists, code) => LISTS.find((l) => lists[l] && lists[l].has(code)) || 'bde';
 function move(lists, code, to) {
-  LISTS.forEach((l) => lists[l].delete(code));
+  LISTS.forEach((l) => lists[l] && lists[l].delete(code));
   if (to !== 'bde') lists[to].add(code);
 }
 
@@ -179,14 +180,46 @@ function move(lists, code, to) {
 
 // Where a course goes when NTU's schedule lists it for a degree that doesn't have it yet, or '' to leave it out.
 // The schedule doesn't say Core or MPE. So a renumbered Core course stays Core, and another course in the degree's
-// own subjects is an MPE the student confirms. Courses from other subjects are BDE already.
-function placeNew(lists, code, names) {
+// own subjects is most likely an MPE, which the student can change. Courses from other subjects are BDE already.
+// NTU's schedule lists these for the degree, but the school's own page says they are BDEs.
+const BDE_THERE = { 'Art, Design & Media': /^D[A-Z]5/ };
+function placeNew(lists, code, names, degree) {
+  if ((BDE_THERE[degree] && BDE_THERE[degree].test(code)) || (lists.bde && lists.bde.has(code))) return '';
   if (SAME_FOR_ALL.test(code) || /^..[6-9]/.test(code) || listOf(lists, code) !== 'bde') return ''; // 6000 and up are Master's courses
   const name = names[code],
     subject = code.slice(0, 2);
   if (name && [...lists.core].some((c) => names[c] === name && c.slice(0, 2) === subject)) return 'core';
   const own = [...lists.core, ...lists.mpe].filter((c) => c.startsWith(subject)).length;
   return own >= 5 ? 'maybe' : '';
+}
+
+// Puts what NTU lists for each programme into the degrees' lists. "listed" is { EEE: { EE4001: [3, 4] } }, the years
+// it's listed for, with a stream in brackets, such as PHY(APHY). A course from another subject counts only when every list was read ("all"), from Year 2 up, and
+// for a few degrees. Listed for many, it's a shared foundation or second major course, so it stays a BDE.
+const A_FEW = 9;
+function addListed(listed, degrees, names, all) {
+  const added = [],
+    programmes = {};
+  for (const [p, courses] of Object.entries(listed)) for (const code of Object.keys(courses)) (programmes[code] = programmes[code] || new Set()).add(p.replace(/\(.*/, ''));
+  for (const [degree, codes] of Object.entries(DEGREE_CODES)) {
+    const years = {};
+    for (const [p, courses] of Object.entries(listed)) {
+      if (!words(codes).some((own) => own === p || own === p.replace(/\(.*/, '') || own.replace(/\(.*/, '') === p)) continue;
+      for (const [code, list] of Object.entries(courses)) years[code] = [...(years[code] || []), ...list];
+    }
+    for (const code of Object.keys(years).sort()) {
+      if ((BDE_THERE[degree] && BDE_THERE[degree].test(code)) || (degrees[degree].bde && degrees[degree].bde.has(code))) continue;
+      const lists = degrees[degree],
+        many = all && programmes[code].size > A_FEW;
+      const other = all && !many && years[code].some((y) => y > 1) && !LEAVE_OUT.includes(code) && !SAME_FOR_ALL.test(code) && /^[A-Z]{2}[1-5]\d{3}$/.test(code) && listOf(lists, code) === 'bde';
+      if (many && ![...lists.core].some((c) => c.startsWith(code.slice(0, 2)))) continue;
+      const to = placeNew(lists, code, names, degree) || (other ? 'maybe' : '');
+      if (!to) continue;
+      move(degrees[degree], code, to);
+      added.push([degree, code, to]);
+    }
+  }
+  return added;
 }
 
 // ---- 2. Reading a curriculum page ----
@@ -359,6 +392,32 @@ function applyTypes(before, now, degrees, names) {
   return { done, look };
 }
 
+// A page can also name courses that a degree's list is missing, or has only as "maybe". This adds them, but only
+// when the list and the page already agree on at least 9 in 10 of the courses they both have for that type.
+const NOT_ONE_COURSE = /^..[1-4]000$/; // "any HY4000 course", unless NTU has a course with that code
+// 0 AU, an attachment that can be taken in two ways, and the Digital Literacy 2 courses, which are
+// Professional Series in Humanities, Arts and Social Sciences and can also be an MPE in their own school.
+const LEAVE_OUT = 'HW0001 MH4913 CS0102 CS0888 DD0003 HD0103 HG2052 HH2017 HS0101 HY0101'.split(' ');
+function fillGaps(types, degrees, names, titles = {}) {
+  const done = [];
+  for (const name of names) {
+    const lists = degrees[name];
+    for (const type of ['core', 'mpe', 'ps']) {
+      const said = Object.keys(types).filter((code) => types[code] === type && !SAME_FOR_ALL.test(code)),
+        both = said.filter((code) => ['core', 'mpe', 'ps'].includes(listOf(lists, code))),
+        right = both.filter((code) => listOf(lists, code) === type);
+      if (both.length < 3 || right.length < both.length * 0.9) continue;
+      for (const code of said) {
+        if (!['bde', 'maybe'].includes(listOf(lists, code)) || LEAVE_OUT.includes(code)) continue;
+        if (NOT_ONE_COURSE.test(code) && !titles[code]) continue;
+        move(lists, code, type);
+        done.push(`${name}: added ${code} as ${LABEL[type]}`);
+      }
+    }
+  }
+  return done;
+}
+
 function compareWatched(before, now) {
   const out = [];
   const add = (label, list) => list.length && out.push(`${label}: ${list.slice(0, 25).join(', ')}${list.length > 25 ? `, and ${list.length - 25} more` : ''}`);
@@ -443,7 +502,7 @@ async function checkSchedule(degrees, seen, next, everything) {
   const day = Math.floor(Date.now() / 86400000) % 7;
   const wanted = full.filter((o, i) => Object.values(PROGRAMMES).some((p) => words(p).includes(o.value.split(';')[0])) && (readAll || i % 7 === day));
 
-  const listed = {}; // programme code -> courses
+  const listed = {}; // programme -> course -> the years it's listed for
   let missed = 0;
   for (const o of wanted) {
     await wait(PAUSE / 2);
@@ -451,10 +510,16 @@ async function checkSchedule(degrees, seen, next, everything) {
       const page = readSchedule(
         latin(await get(SCHEDULE + 'AUS_SCHEDULE.main_display1', [['acadsem', semester], ['r_course_yr', o.value], ['r_subj_code', 'Enter Keywords or Course Code'], ['r_search_type', 'F'], ['boption', 'CLoad'], ['acadsem', semester], ['staff_access', 'false']])),
       );
-      const code = o.value.split(';')[0];
-      listed[code] = listed[code] || new Set();
-      page.courses.forEach((c) => {
-        listed[code].add(c[0]);
+      const [programme, stream, year] = o.value.split(';'),
+        code = programme + (stream ? `(${stream})` : '');
+      const [y, term] = semester.split(';');
+      await wait(PAUSE / 2);
+      const content = readTitles(
+        latin(await get(SCHEDULE + 'AUS_SUBJ_CONT.main_display1?' + new URLSearchParams({ acadsem: y + '_' + term, r_course_yr: o.value, r_subj_code: '', boption: 'CLoad', acad: y, semester: term }))),
+      );
+      listed[code] = listed[code] || {};
+      [...page.courses, ...content].forEach((c) => {
+        (listed[code][c[0]] = listed[code][c[0]] || []).push(Number(year));
         titles[c[0]] = titles[c[0]] || c[1];
         names[c[0]] = names[c[0]] || c[1].toLowerCase();
       });
@@ -463,14 +528,10 @@ async function checkSchedule(degrees, seen, next, everything) {
       if (missed > 10 && missed > wanted.length / 2) throw Error('the lists of courses did not open: ' + error.message);
     }
   }
-  const done = [];
-  for (const [degree, codes] of Object.entries(PROGRAMMES))
-    for (const code of unique(words(codes).flatMap((c) => [...(listed[c] || [])]))) {
-      const to = placeNew(degrees[degree], code, names);
-      if (!to) continue;
-      move(degrees[degree], code, to);
-      done.push(`${degree}: new course ${code} ${titles[code] ? `(${titles[code]}) ` : ''}${to === 'core' ? 'is Core, the same as the course it replaces' : 'is probably an MPE. The student confirms it'}`);
-    }
+  const done = addListed(listed, degrees, names, readAll && !missed).map(
+    ([degree, code, to]) =>
+      `${degree}: new course ${code} ${titles[code] ? `(${titles[code]}) ` : ''}${to === 'core' ? 'is Core, the same as the course it replaces' : 'is most likely an MPE'}`,
+  );
   next.semester = missed ? seen.semester || '' : semester; // try them all again tomorrow if some were missed
   next.courses = missed && fresh.length ? seen.courses : courses.map((c) => c[0]).join(' ');
   console.log(`Read ${wanted.length - missed} of ${wanted.length} course lists${readAll ? '' : ", today's share"}. ${done.length} new courses.`);
@@ -534,6 +595,13 @@ async function main({ typed = TYPED, watched = WATCHED, everything = process.arg
     console.log('Class Schedule: ' + error.message + '. Trying again tomorrow.');
   }
 
+  // Then add what the pages name and the lists are missing.
+  const box = {};
+  if (fs.existsSync(CLASSES)) vm.runInNewContext(fs.readFileSync(CLASSES, 'utf8'), box);
+  const titles = Object.fromEntries((box.NTU_CLASSES || { courses: [] }).courses.map((c) => [c[0], c[1]]));
+  for (const [address, names] of typed)
+    done.push(...fillGaps((next.pages[address] || {}).types || {}, degrees, names, titles).map((line) => [line, address]));
+
   if (done.length) {
     const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Singapore' });
     const updated = saveTypes(text, degrees).replace(/^\/\/ (Checked|Last changed) .*$/m, `// Last changed on ${today} by tools/get-types.js, which checks NTU's pages every morning.`);
@@ -556,7 +624,7 @@ async function main({ typed = TYPED, watched = WATCHED, everything = process.arg
   console.log(`Opened ${pages - failed} of ${pages} curriculum pages. ${done.length} changes made, ${look.length} to look at.`);
 }
 
-module.exports = { PROGRAMMES, TYPED, WATCHED, loadTypes, saveTypes, placeNew, typesOn, rowsOfPage, rowsOfPdf, applyTypes, watch, compareWatched, main };
+module.exports = { PROGRAMMES, TYPED, WATCHED, loadTypes, saveTypes, placeNew, addListed, typesOn, rowsOfPage, rowsOfPdf, applyTypes, fillGaps, watch, compareWatched, main };
 if (require.main === module)
   main().catch((error) => {
     console.error(error.message);
