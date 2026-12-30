@@ -3119,6 +3119,9 @@ select:hover {
   line-height: 1.45;
   max-width: 26em;
 }
+.p-welcome .tx .ug {
+  font-size: 16px;
+}
 .p-welcome .tx .b {
   min-height: 56px;
   padding: 0 30px;
@@ -5999,7 +6002,6 @@ kbd {
     margin-top: 20px;
   }
 }
-
 /* ---- your courses, by type ---- */
 .tyg {
   margin-top: 20px;
@@ -6103,6 +6105,46 @@ kbd {
 .crs .pick select {
   height: 40px;
   font-size: 15px;
+}
+.crs .cfm {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #eef0f3;
+}
+.crs .cfm p {
+  font-size: 14px;
+  line-height: 1.45;
+  padding: 0 0 10px;
+}
+.crs .cfm .lk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.crs .cfm .b {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+.typ {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.typ li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.typ span {
+  display: block;
+  font-weight: 600;
+}
+.typ small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.45;
 }
 .tyn {
   border-top: 1px solid var(--line);
