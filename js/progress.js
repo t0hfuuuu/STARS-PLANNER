@@ -33,9 +33,70 @@ function estimateRows(degreeName) {
   return { core: row(core), mpe: row(mpe), cc: row(icc - 3), csl: row(3), ps: row(ps), bde: row(bde) };
 }
 
+// Does this student fall under one of the degrees NTU names, such as 'CSC(2024-onwards), CEE 1, ME(DES)'?
+// Brackets hold a stream, an intake or how the student joined, and a number after a space is the year of study.
+// Answers 'yes', 'some' (only some streams of the degree, and we don't know the student's) or ''.
+function named(text, about) {
+  if (!text || !about) return '';
+  const mine = (DEGREE_CODES[about.degree] || '').split(' ').map((c) => c.match(/^([A-Z]+)(?:\((.+)\))?$/)).filter(Boolean);
+  let some = '';
+  for (const entry of String(text).split(/,\s*/)) {
+    const [, code, brackets, year] = entry.match(/^([A-Z]+)((?:\([^()]*\))*)(?: (\d))?$/) || [];
+    const degree = mine.find((m) => m[1] === code);
+    if (!degree || (year && Number(year) !== about.year)) continue;
+    const parts = (brackets.match(/[^()]+/g) || []).filter((part) => part !== 'NULL');
+    if (!parts.every((part) => isStream(part) || inGroup(part, about))) continue;
+    const stream = parts.find(isStream);
+    if (stream && degree[2] && stream !== degree[2]) continue;
+    if ((!stream || degree[2]) && degree === mine[0]) return 'yes';
+    some = 'some';
+  }
+  return some;
+}
+const isStream = (part) => !/^\d{4}-|Direct Entry$/.test(part);
+// '2011-2020', '2024-onwards', 'Direct Entry' or 'Non Direct Entry'
+function inGroup(part, { intake, join }) {
+  if (/Direct Entry$/.test(part)) return /^Non/.test(part) !== /^Direct/.test(join || '');
+  const [from, to] = part.split('-');
+  return intake >= Number(from) && (to === 'onwards' || intake <= Number(to));
+}
+
+// 'Yr1, (Admyr 2026-onwards)' closes a course to Year 1 and to those intakes, whatever their degree.
+function closedYears(text, about) {
+  if (!text || !about) return '';
+  for (const entry of String(text).split(/,\s*/)) {
+    const year = entry.match(/^Yr(\d)$/),
+      intake = entry.match(/^\(Admyr (\d{4}-\w+)\)(?:-(.+))?$/);
+    if (year && Number(year[1]) === about.year) return "NTU doesn't open this to Year " + year[1];
+    if (intake && inGroup(intake[1], about) && (!intake[2] || inGroup(intake[2], about))) return "NTU doesn't open this to your intake";
+  }
+  return '';
+}
+
+// Why NTU won't let this student take the course, whatever type it is.
+function closedTo(course, state) {
+  const about = state.about,
+    rules = course.rules || {},
+    degree = named(rules.no, about);
+  if (degree === 'yes') return { why: "NTU doesn't open this to your degree" };
+  const years = closedYears(rules.years, about);
+  if (years) return { why: years };
+  return degree ? { some: true, why: "NTU doesn't open this to every specialisation in your degree" } : null;
+}
+
 // Is this course Core, MPE, BDE or part of ICC for this student? The answer depends on the degree.
 // "sure" means it comes from NTU's lists in data/types.js. When it's false, the student can change it.
 function courseType(course, state) {
+  const type = typeInLists(course, state),
+    rules = course.rules || {};
+  // NTU can also say that a degree can't count a course as an MPE or a BDE.
+  const noMpe = type.cat === 'mpe' && named(rules.mpe, state.about),
+    noBde = named(rules.bde, state.about);
+  if (noMpe === 'yes' && !noBde) return { cat: 'bde', sure: true };
+  if (noMpe || (type.cat === 'bde' && noBde)) return { ...type, sure: false };
+  return type;
+}
+function typeInLists(course, state) {
   const { code } = course,
     degree = state.about && state.about.degree,
     lists = COURSE_TYPES[degree],
@@ -70,9 +131,14 @@ function canTake(course, state, chosen = []) {
   if (state.now.some((c) => c.code === course.code)) return { ok: false, final: true, why: 'You are taking this now' };
   const overlap = (course.not || []).find((c) => done.has(c));
   if (overlap) return { ok: false, why: 'Overlaps with ' + overlap + ', which you have taken' };
+  const closed = closedTo(course, state);
+  if (closed && !closed.some) return { ok: false, why: closed.why };
+  const type = courseType(course, state);
+  if (type.sure && type.cat === 'bde' && course.bde === false && COURSE_TYPES[state.about && state.about.degree])
+    return { ok: false, why: "NTU doesn't offer this as a BDE, so ask your school first" };
   const standing = (course.note || '').match(/Year\s*(\d)\s*(?:standing|and above)/i);
   if (standing && state.about && state.about.year < Number(standing[1])) return { ok: false, why: 'Needs Year ' + standing[1] };
-  if (!course.need || !course.need.length) return { ok: true, why: '' };
+  if (!course.need || !course.need.length) return { ok: true, why: closed ? closed.why : '' };
   // Without any courses entered we can't check, so just say what is needed.
   if (!done.size) return { ok: true, why: 'Needs ' + course.need.map(namesOf).slice(0, 2).join(', or ') };
   let closest = null;
