@@ -67,7 +67,7 @@ const TYPED = [
   [CEE + 'ce/cvec.pdf', ['Civil Engineering and Economics']],
   [CEE + 'ee/enet.pdf', ['Environmental Engineering']],
   [CEE + 'ee/enec.pdf', ['Environmental Engineering and Economics']],
-  [CEE + 'ms/msb.pdf', ['Maritime Studies']],
+  [CEE + 'ms/ms.pdf', ['Maritime Studies']],
   [MAE + 'mechanical-engineering/admitted-as-year-1/mainstream/ay2026-27-onwards', ['Mechanical Engineering', 'Mechanical Engineering and Economics']],
   [MAE + 'aerospace-engineering/admitted-as-year-1/ay2026-27-onwards', ['Aerospace Engineering', 'Aerospace Engineering and Economics']],
   [MAE + 'roboticsengineering/ay2026-27-onwards', ['Robotics']],
@@ -113,11 +113,14 @@ const WATCHED = [
   ['Maritime Studies', 'cee/students/undergraduate/programme/ms/content'],
   ['Mechanical, Aerospace and Robotics', MAE + 'special-programmes'],
   ['Bioengineering, Chemical Engineering and Chemistry', 'cceb/admissions/undergraduates/curricula'],
+  ['Bioengineering, Chemical Engineering and Chemistry, list of courses', 'cceb/admissions/undergraduates/course-information'],
   ['Electrical and Electronic Engineering', 'eee/admissions/programmes/undergraduate-programmes/curriculum-(eee)', 'names'],
   ['Information Engineering and Media', 'eee/admissions/programmes/undergraduate-programmes/curriculum-(iem)', 'names'],
   ['Mathematical Sciences and its double majors', MATHS],
   ['Physics and Applied Physics', PHYSICS],
+  ['Physics and Applied Physics, 2026 intake', PHYSICS + '/phy-(matric-yr-2026'],
   ['Environmental Earth Systems Science', 'ase/admissions/undergraduate-programmes/curriculum-at-a-glance---new-curriculum(2022)'],
+  ['Environmental Earth Systems Science, list of courses', 'ase/admissions/undergraduate-programmes/undergraduate-course-listing'],
   ['Economics', 'sss/about-us/economics/economics-curriculum/bsocsci-hons-in-economics'],
   ['Psychology', 'sss/about-us/psychology/psychology-curriculum/BSocSci-in-Psychology'],
   ['Sociology', 'sss/about-us/sociology/sociology-curriculum/BSocSci-in-Sociology'],
@@ -212,7 +215,7 @@ function addListed(listed, degrees, names, all) {
       const lists = degrees[degree],
         many = all && programmes[code].size > A_FEW;
       const other = all && !many && years[code].some((y) => y > 1) && !LEAVE_OUT.includes(code) && !SAME_FOR_ALL.test(code) && /^[A-Z]{2}[1-5]\d{3}$/.test(code) && listOf(lists, code) === 'bde';
-      if (many && ![...lists.core].some((c) => c.startsWith(code.slice(0, 2)))) continue;
+      if ((many || !all) && ![...lists.core].some((c) => c.startsWith(code.slice(0, 2)))) continue;
       const to = placeNew(lists, code, names, degree) || (other ? 'maybe' : '');
       if (!to) continue;
       move(degrees[degree], code, to);
