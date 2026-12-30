@@ -99,7 +99,7 @@ const StepsTop = ({ page }) => {
 
 const Footer = () => html`<footer class="ft">
   <div class="w">
-    Made by a student, for NTU students. Not run by NTU. Campus photos by Lester and Chunjiang on Unsplash.
+    Made by a student, for NTU students. Not run by NTU. For undergraduates only for now. Campus photos by Lester and Chunjiang on Unsplash.
     ${' '}<a href="#/privacy">Privacy</a>
   </div>
 </footer>`;
