@@ -60,7 +60,6 @@ const DEGREES = [
   { name: 'Computer Engineering and Economics', college: CCDS },
   { name: 'Computer Science', college: CCDS, au: [47, 35, 17, 16, 20] },
   { name: 'Computer Science and Economics', college: CCDS },
-  { name: 'Computing', college: CCDS },
   { name: 'Data Science and Artificial Intelligence', college: CCDS, au: [60, 18, 17, 16, 20] },
   { name: 'Economics', college: COHASS, au: [27, 41, 17, 11, 29] },
   { name: 'Economics and Data Science' },
