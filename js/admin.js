@@ -99,6 +99,7 @@ function AdminPage() {
               </div>
               <div class="col">
                 <${AdminDegrees} people=${people} />
+                <${AdminTypes} people=${backup && backup.people} />
                 <section>
                   <div class="hd"><h2>Backups</h2></div>
                   <p class="t2">A backup holds every student's email and profile. Keep it somewhere only you can open, and delete old ones.</p>
@@ -231,6 +232,33 @@ function AdminDegrees({ people }) {
       ${top.map(([name, n]) => html`<li><span>${name}</span><b>${n}</b><i style=${{ width: (n / top[0][1]) * 100 + '%' }}></i></li>`)}
     </ul>
     ${rest > 0 && html`<p class="t2 sm nt">${plural(rest, 'student')} in ${plural(rows.length - 8, 'other degree')}</p>`}
+  </section>`;
+}
+
+// Course types NTU's pages don't settle, and what students say they are. "people" is only given for a backup.
+function AdminTypes({ people }) {
+  const [rows, setRows] = useState(null);
+  const { busy, problem, run } = useAction();
+  const count = (list) => setRows(countAnswers(list.map((p) => p.state && unpackState(p.state)).filter(Boolean)));
+  useEffect(() => (people ? count(people) : setRows(null)), [people]);
+  return html`<section>
+    <div class="hd"><h2>Course types students confirmed</h2></div>
+    <p class="t2">NTU's pages don't settle these. Trust one when several students agree, or when you've checked it yourself.</p>
+    <${Problem} text=${problem} />
+    ${!rows && html`<button type="button" class="b" disabled=${busy} onClick=${() => run(async () => count(await Admin.everything()))}>${busy ? 'Counting' : 'Count the answers'}</button>`}
+    ${rows && !rows.length && html`<p class="t2" role="status">No answers yet.</p>`}
+    ${rows &&
+    rows.length > 0 &&
+    html`<ul class="typ">
+      ${rows.slice(0, 50).map((r) => {
+        const answers = Object.entries(r.answers).sort((a, b) => b[1] - a[1]);
+        return html`<li key=${r.degree + r.code}>
+          <b>${r.code}</b> ${r.degree}
+          <span>${answers.map(([cat, n]) => `${category(cat).name} ${n}`).join(', ')}</span>
+          <small class="t2">${howToSettle(r.degree, r.code, answers[0][0])}</small>
+        </li>`;
+      })}
+    </ul>`}
   </section>`;
 }
 
