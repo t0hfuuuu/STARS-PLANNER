@@ -40,6 +40,7 @@ function Welcome() {
           <h1 tabindex="-1">Plan before STARS opens</h1>
           <p>Pick your courses. See every timetable that works, and the index numbers to enter.</p>
           <a class="b go big" href=${'#/' + start[0]}>${start[1]}</a>
+          <p class="ug">For NTU undergraduates only for now</p>
         </div>
       </div>
     </section>
@@ -167,7 +168,7 @@ function SignUp() {
       <div class="f">
         <label for="email">School email</label>
         <input id="email" type="email" autocomplete="email" placeholder="john@e.ntu.edu.sg" value=${email} onInput=${(e) => setEmail(e.target.value)} />
-        <span class="hint">It must end in @${EMAIL_DOMAIN}</span>
+        <span class="hint">It must end in @${EMAIL_DOMAIN}. This is for undergraduates only for now.</span>
       </div>
       <${PasswordBox} id="pw" label="Choose a password" autocomplete="new-password" value=${password} onInput=${setPassword}>
         <span class="hint">Make a new one. Don't use your NTU password.</span>
@@ -410,6 +411,7 @@ const Privacy = () => html`<div class="pg p-profile p-privacy">
         <li>your school email</li>
         <li>your degree, year of study and how you joined NTU</li>
         <li>your AU, courses and exemptions</li>
+        <li>the course types you confirm, which we count to get them right for everyone</li>
         <li>your plans, blocked times and saved timetable</li>
         <li>when you joined and when you last used the planner</li>
         <li>any message you send through Get help</li>
