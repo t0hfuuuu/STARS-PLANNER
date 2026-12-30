@@ -5,12 +5,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { readPage, readWeeks, readExams, readRules, asFile, oldFile } = require('../tools/get-classes.js');
+const { readPage, readWeeks, readExams, readRules, readTitles, asFile, oldFile } = require('../tools/get-classes.js');
 
 // Load the same files the page loads, in the same order.
 const FILES = ['rules', 'degrees', 'classes', 'timetables', 'audit', 'sample', 'store', 'progress'];
 const NAMES =
-  'Classes, courseType, COURSE_TYPES, readCodes, weeksText, ALL_WEEKS, choicesOf, keepsFree, countAll, findBest, whyNone, measure, runNow, weeksIn, ' +
+  'Classes, courseType, countAnswers, howToSettle, COURSE_TYPES, readCodes, weeksText, ALL_WEEKS, choicesOf, keepsFree, countAll, findBest, whyNone, measure, runNow, weeksIn, ' +
   'readRequirements, readCourseList, SAMPLE_COURSES, blankState, packState, unpackState, progress, estimateRows, canTake, DEGREES, DEGREE_CODES, checkEmail, checkPassword';
 const code = [...FILES.map((f) => '/../js/' + f + '.js'), '/../data/types.js'].map((f) => fs.readFileSync(__dirname + f, 'utf8')).join('\n');
 const P = vm.runInNewContext(code + `\n;({ ${NAMES} })`, { console });
@@ -253,13 +253,34 @@ test('gives each course the type NTU lists for that degree', () => {
   assert.equal(type('Computer Engineering', 'LK5001'), 'bde');
   // The student chooses only when NTU's lists don't settle it.
   assert.equal(type('Computer Engineering', 'SC3103'), 'core?');
-  assert.equal(type('Computer Engineering', 'SC4999'), 'mpe?');
+  assert.equal(type('Computer Engineering', 'SC4999'), 'bde');
   assert.equal(type('Not a listed degree', 'SC2001'), 'core?');
+});
+
+test("asks the student when NTU doesn't settle a type, and counts their answers", () => {
+  const who = (types, degree = 'Computer Engineering') => ({ ...P.blankState(), about: { degree, year: 3, intake: 2024, join: 'In Year 1' }, types });
+  const type = (code, state) => plain(P.courseType({ code }, state));
+  assert.deepEqual(type('SC4018', who({})), { cat: 'mpe', sure: false });
+  assert.deepEqual(type('SC4018', who({ SC4018: 'bde' })), { cat: 'bde', sure: true, said: true, likely: 'mpe' });
+  assert.deepEqual(type('SC2001', who({ SC2001: 'bde' })), { cat: 'core', sure: true }); // NTU's lists win
+
+  // The answers are saved with the profile, and anything odd is dropped.
+  assert.deepEqual(plain(P.unpackState(P.packState(who({ SC4018: 'bde', SC3103: 'nonsense', '<b>': 'mpe' }))).types), { SC4018: 'bde' });
+  assert.deepEqual(plain(P.unpackState({ v: 2 }).types), {}); // saved before types existed
+
+  const rows = plain(P.countAnswers([who({ SC4018: 'mpe', SC2001: 'bde' }), who({ SC4018: 'mpe' }), who({ SC4018: 'bde' }), who({ SC4018: 'mpe' }, 'A degree of my own')]));
+  assert.deepEqual(rows, [{ degree: 'Computer Engineering', code: 'SC4018', answers: { mpe: 2, bde: 1 }, total: 3 }]);
+  assert.equal(P.howToSettle('Computer Engineering', 'SC4018', 'bde'), "In data/types.js, under 'Computer Engineering', move SC4018 from maybe to bde. Add a bde line first.");
+
+  // A course settled as a BDE isn't added again by the daily check.
+  const T = require('../tools/get-types.js');
+  const lists = { core: new Set(['SC1004', 'SC2005', 'SC1006', 'SC2001', 'SC2002']), mpe: new Set(), ps: new Set(), bde: new Set(['SC4018']), ask: new Set(), maybe: new Set() };
+  assert.equal(T.placeNew(lists, 'SC4018', {}), '');
 });
 
 test('has lists for every degree in the picker, with no course in two of them', () => {
   const names = P.DEGREES.map((d) => d.name);
-  assert.deepEqual(plain(names.filter((n) => !P.COURSE_TYPES[n])), ['Computing']); // NTU's schedule has no courses with times for it
+  assert.deepEqual(plain(names.filter((n) => !P.COURSE_TYPES[n])), []);
   for (const [name, lists] of Object.entries(P.COURSE_TYPES)) {
     assert.ok(names.includes(name), name);
     const all = Object.values(lists).join(' ').split(' ');
@@ -272,7 +293,7 @@ test("updates a degree's course types when NTU does", () => {
   const T = require('../tools/get-types.js');
   const text = fs.readFileSync(__dirname + '/../data/types.js', 'utf8');
   assert.equal(T.saveTypes(text, T.loadTypes(text)), text); // saving changes nothing by itself
-  assert.ok(P.DEGREES.every((d) => d.name === 'Computing' || T.PROGRAMMES[d.name]));
+  assert.ok(P.DEGREES.every((d) => T.PROGRAMMES[d.name]));
 
   const page = (rows) => `<nav>SC9999 Core</nav><table>${rows.map((r) => `<tr>${r.split('|').map((c) => `<td><p>${c}</p></td>`).join('')}</tr>`).join('')}</table>`;
   const rows = ['SC1004|Linear Algebra|Core|4', 'SC2005|Operating Systems|Core|3', 'SC1006|Organisation|C|3', 'SC4001|Neural Networks|MPE|3', 'SC4002|Language|MPE|3', 'SC4003|Agents|Major PE|3', 'CC0006|Sustainability|CC|3'];
@@ -311,18 +332,26 @@ test('follows who NTU opens a course to', () => {
     course('AB1201', '3.0', ['Mutually exclusive with:|BU5201, BU8201, HE3013', 'Not available to Programme:|ADM, CE, CEE 1, ME(DES), ME(NULL)', 'This is a first course in finance.']),
     course('SC2079', '4.0 AU', ['Prerequisite:|SC2001 &amp; SC2006', 'Not available to Programme:|BCG(2024-onwards), CSC(2024-onwards)', 'Not available to all Programme with:|Yr1']),
     course('MA4819', '3.0', ['Not available to all Programme with:|Yr1, Yr2', 'Not available as BDE/UE to Programme:|ME(2011-2020)(Non Direct Entry), ME(2011-2021)(Direct Entry)', 'Not available as PE to Programme:|ME(DES), ME(IMS)']),
-    course('BC2408', '4.0', ['Not available to all Programme with:|(Admyr 2021-onwards)', 'Not offered as Broadening and Deepening Elective']),
+    course('BC2408', '4.0', ['Mutually exclusive with:|BC2409', 'Not available to all Programme with:|(Admyr 2021-onwards)', 'Not offered as Broadening and Deepening Elective']),
     course('HE5091', '3.0', ['Not available as BDE/UE to Programme:|ECON, MAEC', 'Not available as PE to Programme:|ECON, MAEC']),
+    course('BC2409', '3.0', ['Mutually exclusive with:|BC2408', 'Not available to all Programme with:|(Admyr 2011-2020)']),
+    course('MA2007', '3.0', ['Not available to Programme:|ME(2015-onwards), ME(DES)(2012-onwards)(Non Direct Entry), ME(IMS), ME(RMS)']),
+    course('SC4003', '3.0', ['Not available to Programme:|EEE, ME 1, ME(DES), ME(IDMS), ME(IMS), ME(NULL), ME(RMS)']),
+    course('CV2011', '3.0', ['Grade Type:|Pass/Fail', 'Not available as Core to Programme:|ENE(2023-onwards)(Non Direct Entry)']),
     course('SC3000', '3.0', ['Prerequisite:|SC1007 OR', '|AB1202', 'Not offered as Unrestricted Elective', 'Not available to all Programme with:|']),
   ].join('')}</table>`;
   const rules = readRules(html);
   assert.deepEqual(rules.AB1201, { not: 'BU5201, BU8201, HE3013', no: 'ADM, CE, CEE 1, ME(DES), ME(NULL)' });
   assert.equal(rules.BC2408.ue, 1);
+  assert.deepEqual(rules.CV2011, { pf: 1, core: 'ENE(2023-onwards)(Non Direct Entry)' });
+  assert.deepEqual(readTitles(html).find((c) => c[0] === 'SC2079'), ['SC2079', 'Name', 4]);
   assert.equal(rules.SC3000, undefined); // older intakes only, so there is nothing to say
 
   const list = Object.keys({ ...rules, SC3000: 1 }).map((code) => [code, 'Name', 3, 1, [], '', [], []]);
   list.push(['MH1810', 'Mathematics 1', 3, 0, [], '', [], []]);
-  const file = asFile({ semester: 'AY2026 Semester 2', checked: '', exams: null, rules, courses: list });
+  const noTimes = [['CC0002', 'Navigating the Digital World', 2]];
+  const file = asFile({ semester: 'AY2026 Semester 2', checked: '', exams: null, rules, noTimes, courses: list });
+  assert.deepEqual(plain(oldFile(file).noTimes), noTimes);
   assert.deepEqual(plain(oldFile(file).rules), rules); // what was saved can be read back
   const { Classes } = P;
   Classes.read(vm.runInNewContext(file + ';NTU_CLASSES'));
@@ -335,20 +364,61 @@ test('follows who NTU opens a course to', () => {
   assert.equal(type('AB1201', student('Accountancy')).cat, 'core');
   assert.equal(why('AB1201', student('Civil Engineering', 1)), "NTU doesn't open this to your degree");
   assert.equal(why('AB1201', student('Civil Engineering', 2)), '');
-  assert.equal(why('AB1201', student('Mechanical Engineering', 2)), "NTU doesn't open this to your degree");
+  assert.equal(why('AB1201', student('Mechanical Engineering', 2)), "NTU doesn't open this to every specialisation in your degree");
+  assert.equal(why('MA2007', student('Mechanical Engineering', 2)), "NTU doesn't open this to every specialisation in your degree");
+  assert.equal(why('SC4003', student('Mechanical Engineering', 2)), "NTU doesn't open this to your degree");
   assert.equal(why('SC2079', student('Computer Science', 3, 2024)), "NTU doesn't open this to your degree");
   assert.equal(why('SC2079', student('Computer Science', 4, 2023)), '');
   assert.equal(why('SC2079', student('Computer Engineering', 1)), "NTU doesn't open this to Year 1");
-  assert.equal(why('BC2408', student('Business', 2, 2025)), "NTU doesn't open this to your intake");
+  assert.equal(why('BC2408', student('Business', 2, 2025)), "NTU doesn't open this to your intake. Take BC2409 instead");
   assert.equal(Classes.get('BC2408').bde, false);
   assert.equal(why('MH1810', student('History', 2)), "NTU doesn't offer this as a BDE, so ask your school first");
   assert.equal(type('MA4819', student('Mechanical Engineering', 4, 2023)).sure, false); // only some streams
   assert.equal(type('HE5091', student('Economics', 3, 2024)).sure, false);
+  assert.ok(Classes.noTimes.has('CC0002'));
   assert.equal(P.canTake(Classes.get('AB1201'), { ...student('Accountancy'), taken: [{ code: 'BU5201', au: 3, cat: 'bde' }] }).ok, false);
 
   // Every degree has its code, and a file saved before the rules existed still works.
-  assert.ok(P.DEGREES.every((d) => d.name === 'Computing' || P.DEGREE_CODES[d.name]));
+  assert.ok(P.DEGREES.every((d) => P.DEGREE_CODES[d.name]));
   Classes.read({ semester: '', checked: '', courses: list });
   assert.equal(why('AB1201', student('Computer Engineering')), '');
   Classes.read({ ...page, checked: '2026-12-27' });
+});
+
+test("adds what NTU lists for each degree, but not the courses it lists for everyone", () => {
+  const T = require('../tools/get-types.js');
+  const degrees = T.loadTypes(fs.readFileSync(__dirname + '/../data/types.js', 'utf8'));
+  const programmes = 'CHIN ELH HIST PHIL LMS ECON PSY SOC PPGA CS SPPE'.split(' ');
+  const listed = Object.fromEntries(programmes.map((p) => [p, { HR9: [2], HZ3014: [2, 3] }]));
+  listed['EESS(ECO)'] = { XY4001: [3], XY1001: [1], XY6001: [4] };
+  const added = T.addListed(listed, degrees, {}, true).map((x) => x.join(' '));
+  assert.deepEqual(added, [
+    'Environmental Earth Systems Science XY4001 maybe',
+    'Environmental Earth Systems Science (Ecology) XY4001 maybe',
+  ]);
+  assert.deepEqual(T.addListed({ CE: { XY4001: [3] } }, degrees, {}, false), []); // only when every list was read
+});
+
+test('fills gaps from a page only when the list already agrees with it, and tidies names', () => {
+  const T = require('../tools/get-types.js');
+  const lists = () => ({ Philosophy: { core: new Set(['HY1001', 'HY2002', 'HY2003']), mpe: new Set(['HY3004', 'HY3022', 'HY4038']), ps: new Set(), ask: new Set(), maybe: new Set(['HL2024']) } });
+  const page = { HY1001: 'core', HY2002: 'core', HY2003: 'core', HY3004: 'mpe', HY3022: 'mpe', HY4038: 'mpe', HY4007: 'mpe', HL2024: 'mpe', HY4000: 'mpe', HY2028: 'bde', CC0001: 'core' };
+  let now = lists();
+  assert.equal(T.fillGaps(page, now, ['Philosophy']).length, 2);
+  assert.deepEqual([...now.Philosophy.mpe].sort(), ['HL2024', 'HY3004', 'HY3022', 'HY4007', 'HY4038']);
+  assert.equal(T.fillGaps(page, now, ['Philosophy']).length, 0); // nothing more the next day
+  now = lists();
+  assert.equal(T.fillGaps({ ...page, HY3004: 'core', HY3022: 'core' }, now, ['Philosophy']).length, 0); // the page was misread
+
+  const names = {
+    'INTRODUCTION TO EEE DESIGN & PROJECT': 'Introduction to EEE Design & Project',
+    'NATURAL LANGUAGE PROCESSING, LLMS, & APPLICATIONS': 'Natural Language Processing, LLMs, & Applications',
+    'AI/ML TO ENGINEERING APPLICATIONS': 'AI/ML to Engineering Applications',
+    'LEADERSHIP IN THE 21ST CENTURY': 'Leadership in the 21st Century',
+    'WORLD WAR III: A HISTORY?': 'World War III: A History?',
+    'BIOENGINEERING LAB 2B': 'Bioengineering Lab 2B',
+    'SPECIALISED JOURNALISM:BUSINESS & ECONOMICS': 'Specialised Journalism: Business & Economics',
+    "WOMEN'S HEALTH IN THE ARTS": "Women's Health in the Arts",
+  };
+  for (const [ntu, ours] of Object.entries(names)) assert.equal(require('../js/classes.js').tidyName(ntu), ours);
 });
