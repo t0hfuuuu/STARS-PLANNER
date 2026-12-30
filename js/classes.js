@@ -46,6 +46,8 @@ const Classes = {
   list: [], // { code, name, au } for every course
   raw: new Map(),
   exams: null, // exam dates by course code, or null if the file has none
+  rules: {}, // who can't take a course, by course code
+  lists: [], // lists of degrees the rules point to
   state: 'none', // 'none', 'loading', 'ready' or 'failed'
 
   read(data) {
@@ -53,6 +55,8 @@ const Classes = {
     this.checked = data.checked;
     this.raw = new Map(data.courses.map((c) => [c[0], c]));
     this.exams = data.exams || null;
+    this.rules = data.rules || {}; // who can take each course
+    this.lists = data.lists || [];
     this.list = data.courses.map(([code, name, au]) => ({ code, name, au }));
     this.state = 'ready';
   },
@@ -78,15 +82,18 @@ const Classes = {
   get(code) {
     const c = this.raw.get(code);
     if (!c) return null;
-    const [, name, au, bde, need, note, classes, idx] = c;
+    const [, name, au, bde, need, note, classes, idx] = c,
+      rule = this.rules[code] || {},
+      list = (n) => this.lists[n] || '';
     const slots = classes.map(([kind, d, s, e, w, cc, v]) => ({ kind, d, s, e, w, c: cc, v }));
     return {
       code,
       name,
       au,
-      bde: Boolean(bde),
+      bde: Boolean(bde) && !rule.ue,
       need: need.map((choice) => choice.map(([other, together]) => ({ code: other, together: Boolean(together) }))),
-      not: [],
+      not: rule.not ? rule.not.split(/,\s*/) : [],
+      rules: { no: list(rule.no), years: rule.years || '', bde: list(rule.bde), mpe: list(rule.mpe) },
       note,
       idx: idx.map(([no, which]) => ({ no, slots: which.map((i) => slots[i]) })),
     };
