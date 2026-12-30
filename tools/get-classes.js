@@ -1,5 +1,6 @@
 // Gets every course, index and class time from NTU's public Class Schedule page, and every
-// exam from its Exam Timetable page. Saves them in data/classes.js for the planner to use.
+// exam from its Exam Timetable page. Also gets who can take each course from its Content of
+// Courses page. Saves them in data/classes.js for the planner to use.
 //
 // GitHub runs this once a day (see .github/workflows/classes.yml).
 // To run it yourself: node tools/get-classes.js
@@ -135,6 +136,40 @@ function readPage(html) {
   return { semester: semester ? 'AY' + semester[1] + ' ' + semester[2].replace(/\s+/g, ' ').trim() : '', courses };
 }
 
+// ---- Reading who can take a course ----
+
+// NTU's Content of Courses page says which degrees, years and intakes can't take a course,
+// and which can't count it as a BDE or an MPE. Saved by course code, with only the lines NTU gives:
+// no (degrees it's closed to), years (years and intakes it's closed to), bde and mpe (degrees that
+// can't count it as one), not (courses it overlaps with), ue (1 if it's an elective for older intakes only)
+const RULE_LINES = [
+  [/^Mutually exclusive with/i, 'not'],
+  [/^Not available to Programme/i, 'no'],
+  [/^Not available to all Programme/i, 'years'],
+  [/^Not available as BDE/i, 'bde'],
+  [/^Not available as PE/i, 'mpe'],
+];
+function readRules(html) {
+  const rules = {};
+  let now = null,
+    line = '';
+  for (const row of html.split(/<tr\b[^>]*>/i).slice(1)) {
+    const cells = row.split(/<td\b[^>]*>/i).slice(1).map((cell) => plainText(cell.split(/<\/tr>/i)[0]));
+    const [label = '', value = ''] = cells;
+    if (/^[A-Z][A-Z0-9]{5,6}$/.test(label) && cells.slice(1).some((c) => /^\d*\.\d( AU)?$/.test(c))) {
+      now = rules[label] = rules[label] || {};
+      line = '';
+      continue;
+    }
+    if (!now) continue;
+    if (/^Not offered as Broadening/i.test(label)) now.ue = 1;
+    if (label) line = (cells.length > 1 && RULE_LINES.find(([pattern]) => pattern.test(label)) || [])[1] || '';
+    if (line && value) now[line] = now[line] && now[line] !== value ? now[line] + ', ' + value : value;
+  }
+  for (const code of Object.keys(rules)) if (!Object.keys(rules[code]).length) delete rules[code];
+  return rules;
+}
+
 // ---- Reading NTU's exam timetable ----
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -239,18 +274,50 @@ async function getExams(semester) {
   return readExams(page, Number(year) + (term === '1' ? 0 : 1)); // Semester 2 exams are in the next year
 }
 
-// The exams from yesterday's file, in case NTU's exam page is down today.
-function oldExams(text) {
-  const box = {};
-  vm.runInNewContext(text, box);
-  return box.NTU_CLASSES.exams || null;
+// The same ten searches as the Class Schedule, on the Content of Courses page.
+async function getRules(semester) {
+  const [, year, term] = semester.match(/^AY(\d{4}) Semester (\d)$/) || [];
+  if (!year) return {};
+  const all = {};
+  for (let digit = 0; digit < 10; digit++) {
+    await wait(PAUSE);
+    const search = { acadsem: year + '_' + term, r_course_yr: '', r_subj_code: digit, boption: 'Search', acad: year, semester: term };
+    Object.assign(all, readRules(await ask('AUS_SUBJ_CONT.main_display1?' + new URLSearchParams(search))));
+  }
+  return all;
 }
 
-const asFile = ({ semester, checked, exams = null, courses }) =>
+// Yesterday's file, in case one of NTU's other pages is down today.
+function oldFile(text) {
+  const box = {};
+  vm.runInNewContext(text, box);
+  const { exams, rules, lists } = box.NTU_CLASSES;
+  return { exams: exams || null, rules: rules ? fullRules(rules, lists) : null };
+}
+
+// Many courses share the same long list of degrees, so each list is saved once and used by its number.
+const LONG = ['no', 'bde', 'mpe'];
+function shortRules(rules) {
+  const lists = [];
+  const number = (text) => (lists.includes(text) ? lists.indexOf(text) : lists.push(text) - 1);
+  const short = Object.fromEntries(
+    Object.keys(rules).sort().map((code) => [code, Object.fromEntries(Object.entries(rules[code]).map(([k, v]) => [k, LONG.includes(k) ? number(v) : v]))]),
+  );
+  return { lists, rules: short };
+}
+const fullRules = (rules, lists) =>
+  Object.fromEntries(Object.entries(rules).map(([code, r]) => [code, Object.fromEntries(Object.entries(r).map(([k, v]) => [k, LONG.includes(k) ? lists[v] : v]))]));
+
+const rulesText = ({ lists, rules }) =>
+  ',\n"lists": [\n ' + lists.map((x) => JSON.stringify(x)).join(',\n ') +
+  '\n],\n"rules": {\n' + Object.keys(rules).map((code) => JSON.stringify(code) + ':' + JSON.stringify(rules[code])).join(',\n') + '\n}';
+
+const asFile = ({ semester, checked, exams = null, rules = null, courses }) =>
   '// Made by tools/get-classes.js from NTU\'s Class Schedule. Don\'t edit this by hand.\n' +
   'var NTU_CLASSES = {\n"semester": ' + JSON.stringify(semester) + ',\n"checked": ' + JSON.stringify(checked) +
   ',\n"exams": ' +
   (exams ? '{\n' + Object.keys(exams).sort().map((code) => JSON.stringify(code) + ':' + JSON.stringify(exams[code])).join(',\n') + '\n}' : 'null') +
+  (rules ? rulesText(shortRules(rules)) : '') +
   ',\n"courses": [\n' +
   courses.map((c) => JSON.stringify(c)).join(',\n') +
   '\n]};\n';
@@ -262,9 +329,11 @@ async function main() {
   const sameSemester = before && old.includes('"semester": ' + JSON.stringify(semester));
   if (!semester || courses.length < FEWEST || (sameSemester && courses.length < before * 0.7))
     throw Error(`Found only ${courses.length} courses, and there were ${before} before. Keeping the old file.`);
-  // A problem with the exam page never stops the classes from updating.
-  const kept = sameSemester ? oldExams(old) : null;
-  let exams = kept;
+  // A problem with the exam page or the rules page never stops the classes from updating.
+  const last = sameSemester ? oldFile(old) : { exams: null, rules: null },
+    kept = last.exams;
+  let exams = kept,
+    rules = last.rules;
   try {
     const found = await getExams(semester);
     if (Object.keys(found).length >= Object.keys(kept || {}).length * 0.7) exams = found;
@@ -272,12 +341,20 @@ async function main() {
   } catch (error) {
     console.log('Exams: ' + error.message + '. Keeping the ones from last time.');
   }
+  try {
+    const found = await getRules(semester),
+      count = Object.keys(found).length;
+    if (count >= Math.max(FEWEST, Object.keys(rules || {}).length * 0.7)) rules = found;
+    else console.log(`Found rules for only ${count} courses. Keeping the ones from last time.`);
+  } catch (error) {
+    console.log('Rules: ' + error.message + '. Keeping the ones from last time.');
+  }
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, asFile({ semester, checked: new Date().toISOString(), exams, courses }));
-  console.log(`Saved ${courses.length} courses and ${Object.keys(exams || {}).length} exams for ${semester}`);
+  fs.writeFileSync(FILE, asFile({ semester, checked: new Date().toISOString(), exams, rules, courses }));
+  console.log(`Saved ${courses.length} courses and ${Object.keys(exams || {}).length} exams and rules for ${Object.keys(rules || {}).length} courses, for ${semester}`);
 }
 
-module.exports = { readPage, readWeeks, readPrerequisite, readExams, asFile };
+module.exports = { readPage, readWeeks, readPrerequisite, readExams, readRules, asFile, oldFile };
 if (require.main === module)
   main().catch((error) => {
     console.error(error.message);
