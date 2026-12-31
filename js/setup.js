@@ -208,7 +208,7 @@ function Audit() {
   };
   const skip = () => {
     if (audit.mode !== 'audit') {
-      const rows = estimateRows(state.about && state.about.degree);
+      const rows = estimateRows(state.about && state.about.degree, state.about && state.about.intake);
       Store.set({ audit: { mode: rows ? 'estimate' : 'none', rows: rows || {}, updated: '' } });
     }
     go('courses');
