@@ -25,12 +25,15 @@ function progress(state) {
 const sum = (list, key) => list.reduce((total, x) => total + x[key], 0);
 
 // AU rows from NTU's website for a degree, used until the student adds an audit.
-function estimateRows(degreeName) {
+function estimateRows(degreeName, intake) {
   const degree = DEGREES.find((d) => d.name === degreeName);
   if (!degree || !degree.au) return null;
-  const [core, mpe, icc, ps, bde] = degree.au;
+  const byIntake = AU_BY_INTAKE[degreeName],
+    from = byIntake && Object.keys(byIntake).filter((year) => year <= intake).pop();
+  const [core, mpe, icc, ps, bde] = from ? byIntake[from] : degree.au;
+  const csl = from && from < 2025 ? 0 : 3; // Care, Serve, Learn started with the 2025 intake
   const row = (n) => ({ n, e: 0, r: 0, p: 0 });
-  return { core: row(core), mpe: row(mpe), cc: row(icc - 3), csl: row(3), ps: row(ps), bde: row(bde) };
+  return { core: row(core), mpe: row(mpe), cc: row(icc - csl), csl: row(csl), ps: row(ps), bde: row(bde) };
 }
 
 // Does this student fall under one of the degrees NTU names, such as 'CSC(2024-onwards), CEE 1, ME(DES)'?
@@ -116,6 +119,23 @@ function typeFromNTU(course, state) {
   if (noMpe || (type.cat === 'bde' && noBde)) return { ...type, sure: false };
   return type;
 }
+// Core for students who joined in that year or before. For later intakes, data/types.js is right.
+const CORE_UNTIL = {
+  'Computer Engineering': { 2023: 'MH1810 SC1003', 2024: 'SC3103' },
+  'Computer Engineering and Economics': { 2023: 'MH1810 SC1003', 2024: 'SC3103' },
+  'Business and Computer Engineering': { 2023: 'MH1810 SC1003', 2024: 'AB1202 SC3103' },
+  'Computer Science': { 2023: 'EG1001 MH1810 SC1003 SC1013 SC2079 SC4079' },
+  'Computer Science and Economics': { 2023: 'EG1001 MH1810 SC1003 SC1013 SC2079 SC4079' },
+  'Business and Computer Science': { 2023: 'EG1001 MH1810 SC1003 SC1013 SC2079 SC4079' },
+  'Data Science and Artificial Intelligence': { 2023: 'SC1003' },
+  'Environmental Engineering': { 2022: 'CV2011' },
+  'Environmental Engineering and Economics': { 2022: 'CV2011' },
+};
+// Core only for students who joined in that year or later. It's an MPE for the intakes before.
+const CORE_FROM = {
+  'Information Engineering and Media': { 2025: 'IE3012 IE4758', 2026: 'IM1010' },
+  'Information Engineering and Media and Economics': { 2025: 'IE3012 IE4758', 2026: 'IM1010' },
+};
 function typeInLists(course, state) {
   const { code } = course,
     degree = state.about && state.about.degree,
@@ -123,7 +143,11 @@ function typeInLists(course, state) {
     guess = guessCategory(code),
     has = (list) => Boolean(list) && list.split(' ').includes(code);
   if (guess === 'cc' || guess === 'csl') return { cat: guess, sure: true }; // the same for every degree
+  if (/^SC130[12]$/.test(code)) return { cat: 'cc', sure: true }; // Common Core for Turing AI Scholars
   if (lists) {
+    const intake = state.about.intake;
+    for (const [year, codes] of Object.entries(CORE_UNTIL[degree] || {})) if (intake <= year && has(codes)) return { cat: 'core', sure: true };
+    for (const [year, codes] of Object.entries(CORE_FROM[degree] || {})) if (intake < year && has(codes)) return { cat: 'mpe', sure: true };
     for (const cat of ['core', 'mpe', 'ps']) if (has(lists[cat])) return { cat, sure: true };
     if (has(lists.ask)) return { cat: 'core', sure: false };
     if (has(lists.maybe)) return { cat: 'mpe', sure: false };
