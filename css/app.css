@@ -5593,12 +5593,27 @@ kbd {
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr) auto;
   gap: 12px;
-  align-items: center;
-  min-height: 44px;
+  align-items: start;
+  padding: 12px 0;
   border-top: 1px solid var(--line);
-  line-height: 1.35;
+  line-height: 1.4;
+}
+.tk b {
+  font-weight: 600;
+}
+.tk small {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--t2);
+}
+.tk .r {
+  text-align: right;
+  white-space: nowrap;
+  padding-left: 12px;
 }
 .tk .sw {
+  margin-top: 5px;
   width: 12px;
   height: 12px;
   border: 0;
@@ -5611,9 +5626,6 @@ kbd {
   .pg.p-home .panel,
   .cur {
     padding: 18px 16px 12px;
-  }
-  .tk li {
-    padding: 8px 0;
   }
 }
 .p-audit .ad thead .lb {
@@ -5966,23 +5978,37 @@ kbd {
   font-size: 14px;
   color: var(--t2);
 }
-.exs small.no-go {
-  color: #a30c2e;
+.exs small.no-go,
+.exs small.same {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
   font-weight: 600;
+  background: #d7143f;
+  color: #fff;
+}
+.exs small.same {
+  background: #ffe08a;
+  color: #3d2a00;
 }
 .exs p {
   padding-top: 8px;
   line-height: 1.45;
 }
 .exc {
-  background: #fff3d6;
-  color: #4a3300;
+  background: #c2102f;
+  color: #fff;
   border-radius: 8px;
   padding: 18px 20px;
   margin-bottom: 20px;
   display: grid;
   gap: 8px;
   line-height: 1.45;
+}
+.exc.day {
+  background: #ffe08a;
+  color: #3d2a00;
 }
 .exc b {
   font-weight: 600;
