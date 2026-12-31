@@ -148,8 +148,9 @@ function useAuditReader() {
 }
 
 function saveCourses(found) {
-  const plain = ({ code, name, au, cat }) => ({ code, name, au, cat });
   Store.set((s) => {
+    // If the type couldn't be read, NTU's list for the degree beats a guess from the code.
+    const plain = ({ code, name, au, cat, read }) => ({ code, name, au, cat: (!read && settledType(code, s)) || cat });
     const codes = new Set(found.map((c) => c.code)),
       latest = found.filter((c) => c.latest),
       older = found.filter((c) => !c.latest);
@@ -261,10 +262,12 @@ function Audit() {
                         ? 'Now add the AU Requirements table too.'
                         : "It's in your degree audit on Student Intranet. Crop out your name and matric number first. The picture is read on your device and isn't uploaded."}
           </p>
-          <${PictureButton} onPicture=${readFile} go=${!status.step && !real}>
-            ${status.step || real ? 'Choose another picture' : 'Choose a picture'}
-          <//>
-          <${PasteBox} id="audit-text" label="Copy the table from your degree audit and paste it here" onText=${(t) => readText(t)} />
+          <div class="pair">
+            <${PictureButton} onPicture=${readFile} go=${!status.step && !real}>
+              ${status.step || real ? 'Choose another picture' : 'Choose a picture'}
+            <//>
+            <${PasteBox} id="audit-text" label="Copy the table from your degree audit and paste it here" onText=${(t) => readText(t)} />
+          </div>
         </div>
       </div>
       <div class="hd ck2">
@@ -306,28 +309,33 @@ function Audit() {
   </div>`;
 }
 
+// The type is plain text once NTU has settled it. Only unclear ones can be changed.
 function CourseList({ title, note, list, field }) {
+  const state = useStore();
+  const setType = (code, cat) => Store.set((s) => ({ [field]: s[field].map((x) => (x.code === code ? { ...x, cat } : x)) }));
   return html`<section aria-label=${title}>
     <div class="hd"><h2>${title}</h2><span class="t2">${plural(list.length, 'course')}, ${round1(sumAU(list))} AU</span></div>
     <p class="t2 sm">${note}</p>
     <ul>
       ${list.map(
-        (c) => html`<li key=${c.code}>
+        (c) => {
+          const settled = settledType(c.code, state);
+          return html`<li key=${c.code}>
           <${Swatch} color=${category(c.cat).color} />
-          <span>
-            <b>${c.code}</b> ${c.name}
-            <${CategorySelect}
-              class="tiny"
-              aria-label=${'Type of ' + c.code}
-              value=${c.cat}
-              onChange=${(cat) => Store.set((s) => ({ [field]: s[field].map((x) => (x.code === c.code ? { ...x, cat } : x)) }))}
-            />
-          </span>
+          <div>
+            <b>${c.code}</b>${settled && html`<span class="kind">${category(c.cat).name}</span>`}
+            <small>${c.name}</small>
+            ${!settled && html`<${CategorySelect} class="tiny" aria-label=${'Type of ' + c.code} value=${c.cat} onChange=${(cat) => setType(c.code, cat)} />`}
+            ${settled &&
+            settled !== c.cat &&
+            html`<small>NTU lists this as ${category(settled).name}. <button type="button" class="u" onClick=${() => setType(c.code, settled)}>Use ${category(settled).name}</button></small>`}
+          </div>
           <span class="t2">${c.au} AU</span>
           <button type="button" class="u sm" aria-label=${'Remove ' + c.code} onClick=${() => Store.set((s) => ({ [field]: s[field].filter((x) => x.code !== c.code) }))}>
             Remove
           </button>
-        </li>`,
+        </li>`;
+        },
       )}
       ${!list.length && html`<li class="none"><span></span><span class="t2">None yet</span></li>`}
     </ul>
@@ -387,8 +395,10 @@ function Courses() {
                         : 'Use the course list in your degree audit'}
               </p>
               <p class="t2 sm">Crop out your name and grades first. The picture stays on your device.</p>
-              <${PictureButton} onPicture=${readFile}>${status.step ? 'Choose another picture' : 'Choose a picture'}<//>
-              <${PasteBox} id="list-text" label="Copy your course list and paste it here" onText=${(t) => readText(t)} />
+              <div class="pair">
+                <${PictureButton} onPicture=${readFile}>${status.step ? 'Choose another picture' : 'Choose a picture'}<//>
+                <${PasteBox} id="list-text" label="Copy your course list and paste it here" onText=${(t) => readText(t)} />
+              </div>
             </div>
           </div>
         </section>
