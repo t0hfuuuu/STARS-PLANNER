@@ -442,12 +442,12 @@ function Exams({ plan }) {
     ${list.length > 0 &&
     html`<ol>
       ${list.map((x) => {
-        const near = x.sameDay.length ? 'Same day as ' + joinWords(x.sameDay) : x.dayBefore.length ? 'The day after ' + joinWords(x.dayBefore) : '';
         return html`<li key=${x.code}>
           <b>${examDay(x)}</b>
           <span>${x.code}, ${clock(x.s)} to ${clock(x.e)}</span>
-          ${x.clash.length > 0 && html`<small class="no-go">Same time as ${joinWords(x.clash)}</small>`}
-          ${near && html`<small>${near}</small>`}
+          ${x.clash.length > 0 && html`<small class="no-go">Clashes with ${joinWords(x.clash)}</small>`}
+          ${x.sameDay.length > 0 && html`<small class="same">Same day as ${joinWords(x.sameDay)}</small>`}
+          ${!x.sameDay.length && x.dayBefore.length > 0 && html`<small>The day after ${joinWords(x.dayBefore)}</small>`}
           ${x.typo && html`<small>NTU's page has the wrong year for this one, so check the date.</small>`}
         </li>`;
       })}
@@ -459,18 +459,29 @@ function Exams({ plan }) {
   </section>`;
 }
 
-// Two exams at the same time matter more than any timetable, so this shows above the results.
-function ExamClash({ plan }) {
+// Exams matter more than any timetable, so these show above the results: red for exams at the same time,
+// yellow for exams on the same day at different times.
+function ExamWarnings({ plan }) {
   if (!showExams(plan)) return null;
   const list = Classes.examsFor(plan.courses.map((c) => c.code)),
-    pairs = list.flatMap((x, i) => list.slice(i + 1).filter((o) => x.clash.includes(o.code)).map((o) => [x, o]));
-  if (!pairs.length) return null;
-  const codes = [...new Set(pairs.flat().map((x) => x.code))];
-  return html`<div class="exc" role="status">
+    pairs = list.flatMap((x, i) => list.slice(i + 1).filter((o) => x.clash.includes(o.code)).map((o) => [x, o])),
+    codes = [...new Set(pairs.flat().map((x) => x.code))],
+    busy = [...new Set(list.filter((x) => x.sameDay.length).map((x) => x.day))].map((day) => list.filter((x) => x.day === day));
+  return html`${pairs.length > 0 &&
+  html`<div class="exc" role="status">
     ${pairs.map(([a, b]) => html`<p key=${a.code + b.code}><b>${a.code} and ${b.code} have exams at the same time,</b> on ${examDay(b)} at ${clock(b.s)}.</p>`)}
     <p>Leave one out, or ask your school what to do if you need both.</p>
     <div>${codes.map((code) => html`<button type="button" class="b" key=${code} onClick=${() => removeCourse(code)}>Leave out ${code}</button>`)}</div>
-  </div>`;
+  </div>`}
+  ${busy.length > 0 &&
+  html`<div class="exc day" role="status">
+    ${busy.map(
+      (exams) => html`<p key=${exams[0].day}>
+        <b>${joinWords(exams.map((x) => x.code))} have exams on the same day,</b> ${examDay(exams[0])}.${' '}
+        ${joinWords(exams.map((x) => `${x.code} is ${clock(x.s)} to ${clock(x.e)}`))}.
+      </p>`,
+    )}
+  </div>`}`;
 }
 
 // ---- The best indexes, and every other timetable ----
@@ -518,7 +529,7 @@ function Results({ plan, answer, onOpen }) {
   const total = answer.fit ? answer.fit.total : 0;
   let left = show;
   return html`<div class=${'res' + (answer.busy ? ' wait' : '')} aria-busy=${String(Boolean(answer.busy))}>
-    <${ExamClash} plan=${plan} />
+    <${ExamWarnings} plan=${plan} />
     ${answer.fit &&
     html`<p class="cnt" aria-live="polite">
       <strong>${countText(answer.fit)}</strong>
