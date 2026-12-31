@@ -362,7 +362,7 @@ function Home() {
         </div>
         ${state.now.length
           ? html`<ul class="tk">
-              ${state.now.map((c) => html`<li key=${c.code}><${Swatch} color=${category(c.cat).color} /><span><b>${c.code}</b> ${c.name}</span><span class="t2">${category(c.cat).name}, ${c.au} AU</span></li>`)}
+              ${state.now.map((c) => html`<li key=${c.code}><${Swatch} color=${category(c.cat).color} /><div><b>${c.code}</b><small>${c.name}</small></div><div class="r"><span>${c.au} AU</span><small>${category(c.cat).name}</small></div></li>`)}
             </ul>`
           : html`<p class="t2">You haven't added the courses you're taking now.</p><a class="u" href="#/courses">Add courses</a>`}
       </section>
