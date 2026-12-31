@@ -105,6 +105,7 @@ function readCourseList(text) {
       name: (KNOWN_COURSES[code] || [])[0] || tidyName(name.replace(/[^A-Za-z&+,:'’()\- ]/g, ' ')),
       au: cells ? Number(cells[2]) : 0,
       cat: GROUPS[group] || TYPES[type] || guessCategory(code),
+      read: Boolean(GROUPS[group] || TYPES[type]), // the type came from the audit, not from a guess
       term: when ? when[1] + '-' + when[2] : '',
     });
   });
