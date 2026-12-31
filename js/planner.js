@@ -428,6 +428,9 @@ function Stuck({ why }) {
 const examDay = (x) =>
   new Date(x.date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
 
+// 1pm–3pm, kept on one line
+const examTime = (x) => html`<span style="white-space: nowrap">${clock(x.s)}–${clock(x.e)}</span>`;
+
 // Exam dates belong to one semester, so a plan for another semester shows none.
 const showExams = (plan) => Boolean(Classes.exams) && plan.courses.length > 0 && plan.semester === Classes.semester;
 
@@ -444,7 +447,7 @@ function Exams({ plan }) {
       ${list.map((x) => {
         return html`<li key=${x.code}>
           <b>${examDay(x)}</b>
-          <span>${x.code}, ${clock(x.s)} to ${clock(x.e)}</span>
+          <span>${x.code}, ${examTime(x)}</span>
           ${x.clash.length > 0 && html`<small class="no-go">Clashes with ${joinWords(x.clash)}</small>`}
           ${x.sameDay.length > 0 && html`<small class="same">Same day as ${joinWords(x.sameDay)}</small>`}
           ${!x.sameDay.length && x.dayBefore.length > 0 && html`<small>The day after ${joinWords(x.dayBefore)}</small>`}
@@ -459,6 +462,9 @@ function Exams({ plan }) {
   </section>`;
 }
 
+// What goes before each item in a list such as 'A, B and C', for when the items have their own bold text.
+const between = (i, list) => (i === 0 ? '' : i === list.length - 1 ? ' and ' : ', ');
+
 // Exams matter more than any timetable, so these show above the results: red for exams at the same time,
 // yellow for exams on the same day at different times.
 function ExamWarnings({ plan }) {
@@ -469,7 +475,7 @@ function ExamWarnings({ plan }) {
     busy = [...new Set(list.filter((x) => x.sameDay.length).map((x) => x.day))].map((day) => list.filter((x) => x.day === day));
   return html`${pairs.length > 0 &&
   html`<div class="exc" role="status">
-    ${pairs.map(([a, b]) => html`<p key=${a.code + b.code}><b>${a.code} and ${b.code} have exams at the same time,</b> on ${examDay(b)} at ${clock(b.s)}.</p>`)}
+    ${pairs.map(([a, b]) => html`<p key=${a.code + b.code}><b>${a.code}</b> and <b>${b.code}</b> have exams at the <b>same time</b>, on ${examDay(b)} at ${clock(b.s)}.</p>`)}
     <p>Leave one out, or ask your school what to do if you need both.</p>
     <div>${codes.map((code) => html`<button type="button" class="b" key=${code} onClick=${() => removeCourse(code)}>Leave out ${code}</button>`)}</div>
   </div>`}
@@ -477,8 +483,8 @@ function ExamWarnings({ plan }) {
   html`<div class="exc day" role="status">
     ${busy.map(
       (exams) => html`<p key=${exams[0].day}>
-        <b>${joinWords(exams.map((x) => x.code))} have exams on the same day,</b> ${examDay(exams[0])}.${' '}
-        ${joinWords(exams.map((x) => `${x.code} is ${clock(x.s)} to ${clock(x.e)}`))}.
+        ${exams.map((x, i) => html`${between(i, exams)}<b>${x.code}</b>`)}${' have exams on the '}<b>same day</b>, ${examDay(exams[0])}.${' '}
+        ${exams.map((x, i) => html`${between(i, exams)}<b>${x.code}</b>${' is '}${examTime(x)}`)}.
       </p>`,
     )}
   </div>`}`;
