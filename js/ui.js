@@ -114,8 +114,10 @@ const Notice = () => {
 const Swatch = ({ color }) => html`<span class="sw" style=${{ background: color }}></span>`;
 
 // The row of small bars, one per AU.
-const TODO_COLOR = '#dde2e8';
-const paler = (color) => 'color-mix(in srgb, ' + color + ' 42%, #ffffff)';
+const DONE_COLOR = '#22a86f',
+  NOW_COLOR = '#f5a800',
+  TODO_COLOR = '#d7143f';
+const barColor = (r, i) => (i < r.done ? DONE_COLOR : i < r.done + r.now ? NOW_COLOR : TODO_COLOR);
 function Strip({ data }) {
   const cells = (r, gap) =>
     Array.from(
@@ -123,7 +125,7 @@ function Strip({ data }) {
       (_, i) =>
         html`<i
           class=${gap && !i ? 'gap' : ''}
-          style=${{ background: i < r.done ? r.color : i < r.done + r.now ? paler(r.color) : TODO_COLOR }}
+          style=${{ background: barColor(r, i) }}
         ></i>`,
     );
   const [core, mpe, , , , bde] = data.rows,
@@ -149,7 +151,13 @@ function Strip({ data }) {
     )}
   </div>`;
 }
-// AU for each type: a bar, then the numbers. The three columns also explain the bar's shades.
+// What the colours mean, for the strip. The table's headings say it there.
+const BarKey = () => html`<p class="t2 sm" style="display: flex; gap: 20px; margin: 16px 0 0; font-size: 14px" aria-hidden="true">
+  ${[['Done', DONE_COLOR], ['Now', NOW_COLOR], ['To go', TODO_COLOR]].map(
+    ([name, color]) => html`<span><i style=${{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '3px', marginRight: '6px', background: color }}></i>${name}</span>`,
+  )}
+</p>`;
+// AU for each type: a bar, then the numbers. The three columns also explain the bar's colours.
 function AUTable({ data }) {
   const { rows, icc, total } = data,
     [core, mpe] = rows,
@@ -157,7 +165,7 @@ function AUTable({ data }) {
     size = (r) => Math.max(r.n, r.done + r.now),
     widest = Math.max(1, ...[core, mpe, icc, bde].map(size));
   const cells = (r) =>
-    Array.from({ length: Math.min(200, Math.ceil(size(r))) }, (_, i) => html`<i style=${{ background: i < r.done ? r.color : i < r.done + r.now ? paler(r.color) : TODO_COLOR }}></i>`);
+    Array.from({ length: Math.min(200, Math.ceil(size(r))) }, (_, i) => html`<i style=${{ background: barColor(r, i) }}></i>`);
   const numbers = (r) => html`<td>${round1(r.done)}</td><td>${round1(r.now)}</td><td>${total.n ? round1(r.left) : '-'}</td>`;
   const row = (r) => html`<tr>
     <th scope="row">
@@ -169,9 +177,9 @@ function AUTable({ data }) {
     <thead>
       <tr>
         <th scope="col"><span class="vh">Type</span></th>
-        <th scope="col"><i style="background: #16213a"></i>Done</th>
-        <th scope="col"><i style="background: #8b94a6"></i>Now</th>
-        <th scope="col"><i style="background: #d3d9e1"></i>To go</th>
+        <th scope="col"><i style=${{ background: DONE_COLOR }}></i>Done</th>
+        <th scope="col"><i style=${{ background: NOW_COLOR }}></i>Now</th>
+        <th scope="col"><i style=${{ background: TODO_COLOR }}></i>To go</th>
       </tr>
     </thead>
     <tbody>
