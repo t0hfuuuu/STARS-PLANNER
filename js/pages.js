@@ -73,7 +73,7 @@ function Welcome() {
             <h2>It starts from your degree audit</h2>
             <p>Send a screenshot and see what's left, exemptions included.</p>
           </div>
-          <div class="panel"><${Strip} data=${progress(SAMPLE_AUDIT)} /></div>
+          <div class="panel"><${Strip} data=${progress(SAMPLE_AUDIT)} /><${BarKey} /></div>
         </div>
         <div class="ph ad">
           <div><h2>It checks each course first</h2></div>
@@ -362,7 +362,7 @@ function Home() {
         </div>
         ${state.now.length
           ? html`<ul class="tk">
-              ${state.now.map((c) => html`<li key=${c.code}><${Swatch} color=${category(c.cat).color} /><span><b>${c.code}</b> ${c.name}</span><span class="t2">${c.au} AU</span></li>`)}
+              ${state.now.map((c) => html`<li key=${c.code}><${Swatch} color=${category(c.cat).color} /><span><b>${c.code}</b> ${c.name}</span><span class="t2">${category(c.cat).name}, ${c.au} AU</span></li>`)}
             </ul>`
           : html`<p class="t2">You haven't added the courses you're taking now.</p><a class="u" href="#/courses">Add courses</a>`}
       </section>
