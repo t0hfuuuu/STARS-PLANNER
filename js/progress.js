@@ -119,6 +119,16 @@ function typeFromNTU(course, state) {
   if (noMpe || (type.cat === 'bde' && noBde)) return { ...type, sure: false };
   return type;
 }
+// The type, when NTU has settled it for this student's degree. '' means the student can choose it.
+// A course on none of the lists only counts as a settled BDE when NTU offers it now, since old codes drop off the lists.
+function settledType(code, state) {
+  const lists = COURSE_TYPES[state.about && state.about.degree];
+  if (!lists) return '';
+  const type = courseType(Classes.get(code) || { code }, state);
+  if (!type.sure || type.said) return '';
+  const listed = type.cat !== 'bde' || (lists.bde || '').split(' ').includes(code) || Classes.raw.has(code) || Classes.noTimes.has(code);
+  return listed ? type.cat : '';
+}
 // Core for students who joined in that year or before. For later intakes, data/types.js is right.
 const CORE_UNTIL = {
   'Computer Engineering': { 2023: 'MH1810 SC1003', 2024: 'SC3103' },
