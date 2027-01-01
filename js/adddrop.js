@@ -172,10 +172,7 @@ function NowBox({ plan }) {
       <button type="submit" class="b go" disabled=${Classes.state !== 'ready'}>Add</button>
     </div>
     <p id="have-note" class=${problem ? 'bad' : 'hint'} role="status">${problem || 'You can also paste your list or a screenshot from STARS.'}</p>
-    <div class="lk shot">
-      <${PictureButton} onPicture=${readFile}>Use a screenshot<//>
-      <small>It's read on your device and never uploaded.</small>
-    </div>
+    <div class="shot"><${PictureButton} onPicture=${readFile}>Use a screenshot<//></div>
     ${picture.step &&
     html`<p class=${'sht ' + (picture.step === 'none' || picture.short ? 'no-go' : '')} role="status">
       ${picture.step === 'reading' ? 'Reading your screenshot. The first time takes a little longer.' : picture.text}
