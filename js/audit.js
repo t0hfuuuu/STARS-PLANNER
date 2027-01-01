@@ -260,5 +260,81 @@ async function readPicture(file) {
   }
 }
 
+// Reads the list of registered courses from STARS. The numbers there are small, so a first look finds where the
+// index and course columns are, and then only those two columns are read again, bigger and more than once.
+// Returns the rows for matchRows in changes.js, and how many courses STARS says there are.
+async function readIndexPicture(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const width = image.naturalWidth,
+      height = image.naturalHeight,
+      flat = makeCanvas(width, height),
+      f = flat.getContext('2d', { willReadFrequently: true });
+    f.drawImage(image, 0, 0);
+    const px = f.getImageData(0, 0, width, height);
+    let light = 0;
+    for (let i = 0; i < px.data.length; i += 4) light += px.data[i] + px.data[i + 1] + px.data[i + 2];
+    const dark = light / (px.data.length / 4) / 3 < 110;
+    for (let i = 0; i < px.data.length; i += 4) {
+      const grey = (px.data[i] * 77 + px.data[i + 1] * 150 + px.data[i + 2] * 29) >> 8;
+      px.data[i] = px.data[i + 1] = px.data[i + 2] = dark ? 255 - grey : grey;
+    }
+    f.putImageData(px, 0, 0);
+
+    const worker = await loadReader();
+    const read = async (x0, x1, scale, letters) => {
+      const part = makeCanvas((x1 - x0) * scale, height * scale),
+        p = part.getContext('2d');
+      p.imageSmoothingQuality = 'high';
+      p.drawImage(flat, x0, 0, x1 - x0, height, 0, 0, part.width, part.height);
+      await worker.setParameters({ tessedit_char_whitelist: letters });
+      const { data } = await worker.recognize(part, {}, { blocks: true, text: true });
+      const words = (data.blocks || []).flatMap((b) => b.paragraphs.flatMap((q) => q.lines.flatMap((l) => l.words)));
+      return {
+        text: data.text,
+        words: words.map((w) => ({ text: w.text.toUpperCase().replace(/[^A-Z0-9]/g, ''), x0: x0 + w.bbox.x0 / scale, x1: x0 + w.bbox.x1 / scale, y: (w.bbox.y0 + w.bbox.y1) / 2 / scale, h: (w.bbox.y1 - w.bbox.y0) / scale })),
+      };
+    };
+    const big = Math.max(1, Math.min(4, 2800 / width));
+    const first = await read(0, width, big, '');
+    const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+    // The words that look like an index or a code, and sit above each other
+    const column = (looks, not) => {
+      const all = first.words.filter((w) => looks.test(w.text) && !(not && w.x0 < not.x1 && not.x0 < w.x1));
+      let most = [];
+      for (const w of all) {
+        const same = all.filter((o) => Math.abs(o.x0 - w.x0) < Math.max(8, w.h * 1.2));
+        if (same.length > most.length) most = same;
+      }
+      if (most.length < 2) return null;
+      const h = middle(most.map((w) => w.h));
+      return { x0: Math.max(0, middle(most.map((w) => w.x0)) - h * 0.6), x1: Math.min(width, middle(most.map((w) => w.x1)) + h * 0.6), h };
+    };
+    const numbers = column(/^(?=(?:.*\d){3})[\dOIlSBZGQ]{5}$/),
+      codes = column(/^(?=(?:.*\d){2})[A-Z8605][A-Z0-9][\dOIlSBZGQT]{3,5}$/, numbers);
+    if (!numbers && !codes) return { rows: [], count: 0 };
+    const rows = [],
+      size = (numbers || codes).h;
+    const put = (word, kind) => {
+      let row = rows.find((r) => Math.abs(r.y - word.y) < size * 0.9);
+      if (!row) rows.push((row = { y: word.y, numbers: [], codes: [] }));
+      row[kind].push(word.text);
+    };
+    // Letters about 28, 38 and 48 dots high suit the reader best
+    for (const high of [28, 38, 48]) {
+      if (numbers) for (const w of (await read(numbers.x0, numbers.x1, high / numbers.h, '0123456789')).words) if (w.text.length === 5) put(w, 'numbers');
+      if (codes) for (const w of (await read(codes.x0, codes.x1, high / codes.h, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')).words) if (/\d/.test(w.text) && w.text.length > 4 && w.text.length < 9) put(w, 'codes');
+    }
+    const count = (first.text.match(/(\d{1,2})\s*Cour/i) || [])[1];
+    return { rows: rows.sort((a, b) => a.y - b.y), count: Number(count) || 0 };
+  } finally {
+    if (reader) reader.then((worker) => worker.setParameters({ tessedit_char_whitelist: '' })).catch(() => {});
+    URL.revokeObjectURL(url);
+  }
+}
+
 if (typeof module !== 'undefined')
   module.exports = { CATEGORIES, category, categoryText, readRequirements, readCourseList, guessCategory, PS_COURSE };
