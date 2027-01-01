@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Plan your NTU timetable before STARS opens. See every timetable without clashes, and the index numbers to enter. Made by a student, not run by NTU."
+      content="Plan your NTU timetable before STARS opens. For undergraduates. See every timetable without clashes, and the index numbers to enter. Made by a student, not run by NTU."
     />
     <!-- Only lets the page load its own files and Firebase, so injected code can't run or send data elsewhere. -->
     <meta
@@ -20,24 +20,25 @@
     <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><p class="load" role="status">Opening your planner</p></div>
     <noscript><p class="load">Index planner needs JavaScript. Turn it on in your browser settings, then reload.</p></noscript>
-    <script src="lib/htm-preact.js"></script>
-    <script src="firebase-config.js"></script>
-    <script src="js/rules.js"></script>
-    <script src="js/degrees.js"></script>
-    <script src="data/types.js"></script>
-    <script src="js/classes.js"></script>
-    <script src="js/timetables.js"></script>
-    <script src="js/audit.js"></script>
-    <script src="js/sample.js"></script>
-    <script src="js/store.js"></script>
-    <script src="js/progress.js"></script>
-    <script src="js/account.js"></script>
-    <script src="js/ui.js"></script>
-    <script src="js/planner.js"></script>
-    <script src="js/setup.js"></script>
-    <script src="js/pages.js"></script>
-    <script src="js/main.js"></script>
+    <!-- "defer" lets the browser fetch these together. They still run in this order. -->
+    <script defer src="lib/htm-preact.js"></script>
+    <script defer src="firebase-config.js"></script>
+    <script defer src="js/rules.js"></script>
+    <script defer src="js/degrees.js"></script>
+    <script defer src="data/types.js"></script>
+    <script defer src="js/classes.js"></script>
+    <script defer src="js/timetables.js"></script>
+    <script defer src="js/audit.js"></script>
+    <script defer src="js/sample.js"></script>
+    <script defer src="js/store.js"></script>
+    <script defer src="js/progress.js"></script>
+    <script defer src="js/account.js"></script>
+    <script defer src="js/ui.js"></script>
+    <script defer src="js/planner.js"></script>
+    <script defer src="js/setup.js"></script>
+    <script defer src="js/pages.js"></script>
+    <script defer src="js/main.js"></script>
   </body>
 </html>
