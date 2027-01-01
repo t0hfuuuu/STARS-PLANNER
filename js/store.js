@@ -24,8 +24,8 @@ const blankState = () => ({
     keep: {}, // indexes the student wants to keep, by course: { SC2001: '10249' }
     // For add/drop: the indexes the student has now, what to do with each course, courses to add,
     // the timetable they chose to move to, and the steps already done. aim is 'plan' to get back to the locked plan
-    // or 'own' for their own changes, orig is the plan before it was replaced, and skip has planned courses they left out.
-    moves: { semester: '', now: {}, how: {}, add: [], goal: null, done: [], aim: 'plan', orig: null, skip: [] },
+    // or 'own' for their own changes, goalFor says which plan the goal was picked for, orig is the plan before it was replaced, and skip has planned courses they left out.
+    moves: { semester: '', now: {}, how: {}, add: [], goal: null, goalFor: '', done: [], aim: 'plan', orig: null, skip: [] },
     saved: null, // Plan 1: { got: { SC2001: '10211' }, when }
     backups: [null, null], // Plans 2 and 3, in the same form
   },
@@ -67,6 +67,7 @@ const readMoves = (m) => ({
   how: textMap(m && m.how),
   add: (m && Array.isArray(m.add) ? m.add : []).filter((c) => /^[A-Z0-9]{6,7}$/.test(c)).slice(0, 10),
   goal: m && m.goal ? textMap(m.goal) : null,
+  goalFor: String((m && m.goalFor) || '').slice(0, 400),
   aim: m && m.aim === 'own' ? 'own' : 'plan',
   orig: m && m.orig ? textMap(m.orig) : null,
   skip: (m && Array.isArray(m.skip) ? m.skip : []).filter((c) => /^[A-Z0-9]{6,7}$/.test(c)).slice(0, 20),
