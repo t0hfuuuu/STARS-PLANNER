@@ -307,6 +307,36 @@ function savedWeek(plan) {
   return parts.length && parts.every(Boolean) ? { ...measure(parts), got: plan.saved.got } : null;
 }
 
+// The student's courses, one semester at a time
+function Semesters({ state }) {
+  const now = currentTerm(),
+    all = [...state.taken, ...state.now],
+    terms = [...new Set([...all.map((c) => c.term || ''), now])].sort();
+  const [picked, setPicked] = useState(now),
+    term = terms.includes(picked) ? picked : now,
+    at = terms.indexOf(term);
+  const list = all.filter((c) => (c.term || '') === term);
+  const turn = (name, to, icon) => html`<button type="button" aria-label=${name} disabled=${!terms[to] && terms[to] !== ''} onClick=${() => setPicked(terms[to])}><${Icon} name=${icon} /></button>`;
+  return html`<section class="cur" aria-labelledby="h-now">
+    <div class="hd">
+      <div aria-live="polite">
+        <h2 id="h-now">${term ? yearAndTerm(state.about, term) : 'Semester not set'}</h2>
+        <p class="t2">${term ? [yearText(term.slice(0, 4)), termStatus(term)].filter(Boolean).join('. ') : 'Choose the semester for these on your courses page'}</p>
+      </div>
+      <div class="tsw" role="group" aria-label="Change semester">
+        <span class="t2 sm">${list.length ? `${plural(list.length, 'course')}, ${round1(sumAU(list))} AU` : ''}</span>
+        ${turn('Previous semester', at - 1, 'left')}${turn('Next semester', at + 1, 'right')}
+      </div>
+    </div>
+    ${list.length
+      ? html`<ul class="tk">
+          ${list.map((c) => html`<li key=${c.code}><${Swatch} color=${category(c.cat).color} /><div><b>${c.code}</b><small>${c.name}</small></div><div class="r"><span>${c.au} AU</span><small>${category(c.cat).name}</small></div></li>`)}
+        </ul>`
+      : html`<p class="t2">You haven't added your courses for this semester.</p>`}
+    <a class="u" href="#/courses">${list.length ? 'Change courses' : 'Add courses'}</a>
+  </section>`;
+}
+
 function Home() {
   const state = useStore(),
     data = progress(state),
@@ -321,14 +351,16 @@ function Home() {
     <${Top} page="home" />
     <main class="w hm2">
       <div class="say">
+        <p class="when">${todayAtNTU()}</p>
         <h1 tabindex="-1">${round1(t.done)} AU done<br />${t.n ? round1(t.left) + ' to go' : ''}</h1>
         <p>
           ${about ? `${about.degree}, Year ${about.year}. ` : ''}${t.now
-            ? `The other ${round1(t.now)} AU are the courses you are taking now.`
+            ? `The other ${round1(t.now)} AU are the courses you ${finishedCourses(state).length ? 'just finished' : /^Starts/.test(termStatus(currentTerm())) ? 'are registered for' : 'are taking now'}.`
             : ''}
         </p>
       </div>
       <${Notice} />
+      <${FinishedNotice} edit />
       <section class="panel" aria-labelledby="h-left">
         <div class="hd"><h2 id="h-left">AU by type</h2><a class="u sm" href="#/audit">${state.audit.mode === 'audit' ? 'Send a new audit' : 'Add your degree audit'}</a></div>
         <${AUTable} data=${data} />
@@ -341,7 +373,7 @@ function Home() {
       </section>
       <section class="nxt" aria-labelledby="h-next">
         <div class="ntx">
-          <h2 id="h-next">${saved ? 'Your saved timetable' + (plan.semester ? ' for ' + plan.semester : '') : 'Next semester'}</h2>
+          <h2 id="h-next">${saved ? 'Your saved timetable' + (plan.semester ? ' for ' + ntuTermText(plan.semester) : '') : 'Next semester'}</h2>
           ${saved
             ? html`<p class="big">${plural(saved.days, 'day')} in school${daysOff(saved).length && daysOff(saved).length < 5 ? ', ' + offText(saved) : ''}</p>
                 <p class="t2">
@@ -355,17 +387,7 @@ function Home() {
         </div>
         ${saved && html`<${SavedWeek} ...${{ week: saved, colors, plan }} />`}
       </section>
-      <section class="cur" aria-labelledby="h-now">
-        <div class="hd">
-          <h2 id="h-now">Taking now</h2>
-          <span class="t2 sm">${state.now.length ? `${plural(state.now.length, 'course')}, ${round1(sumAU(state.now))} AU` : ''}</span>
-        </div>
-        ${state.now.length
-          ? html`<ul class="tk">
-              ${state.now.map((c) => html`<li key=${c.code}><${Swatch} color=${category(c.cat).color} /><div><b>${c.code}</b><small>${c.name}</small></div><div class="r"><span>${c.au} AU</span><small>${category(c.cat).name}</small></div></li>`)}
-            </ul>`
-          : html`<p class="t2">You haven't added the courses you're taking now.</p><a class="u" href="#/courses">Add courses</a>`}
-      </section>
+      <${Semesters} state=${state} />
     </main>
     <${Footer} />
   </div>`;
