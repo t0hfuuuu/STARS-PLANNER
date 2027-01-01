@@ -453,42 +453,40 @@ function Exams({ plan }) {
           <span class="xt"><strong>${x.code}</strong>${examTime(x)}</span>
           ${x.clash.length > 0 && html`<small class="no-go">Clashes with ${joinWords(x.clash)}</small>`}
           ${x.sameDay.length > 0 && html`<small class="same">Same day as ${joinWords(x.sameDay)}</small>`}
-          ${!x.sameDay.length && x.dayBefore.length > 0 && html`<small>The day after ${joinWords(x.dayBefore)}</small>`}
-          ${x.typo && html`<small>NTU's page has the wrong year for this one, so check the date.</small>`}
+          ${!x.sameDay.length && x.dayBefore.length > 0 && html`<small>Day after ${joinWords(x.dayBefore)}</small>`}
+          ${x.typo && html`<small>NTU's page shows the wrong year. Check the date.</small>`}
         </li>`;
       })}
     </ol>`}
     ${out
-      ? html`<p class="t2 sm">From NTU's exam timetable. Dates can still change.</p>`
+      ? html`<p class="t2 sm">From NTU. Dates can change.</p>`
       : html`<p class="t2 sm">NTU hasn't put out the exam dates for ${ntuTermText(plan.semester)} yet.</p>`}
   </section>`;
 }
 
-// What goes before each item in a list such as 'A, B and C', for when the items have their own bold text.
-const between = (i, list) => (i === 0 ? '' : i === list.length - 1 ? ' and ' : ', ');
-
 // Exams matter more than any timetable, so these show above the results: red for exams at the same time,
 // yellow for exams on the same day at different times.
+const examTimes = (exams) => html`<ul>${exams.map((x) => html`<li key=${x.code}><b>${x.code}</b>${' '}${examTime(x)}</li>`)}</ul>`;
 function ExamWarnings({ plan }) {
   if (!showExams(plan)) return null;
   const list = Classes.examsFor(plan.courses.map((c) => c.code)),
-    pairs = list.flatMap((x, i) => list.slice(i + 1).filter((o) => x.clash.includes(o.code)).map((o) => [x, o])),
-    codes = [...new Set(pairs.flat().map((x) => x.code))],
+    clashing = list.filter((x) => x.clash.length),
+    clashes = [],
     busy = [...new Set(list.filter((x) => x.sameDay.length).map((x) => x.day))].map((day) => list.filter((x) => x.day === day));
-  return html`${pairs.length > 0 &&
+  for (const x of clashing) {
+    const group = clashes.find((g) => g.some((o) => x.clash.includes(o.code)));
+    if (group) group.push(x);
+    else clashes.push([x]);
+  }
+  return html`${clashes.length > 0 &&
   html`<div class="exc" role="status">
-    ${pairs.map(([a, b]) => html`<p key=${a.code + b.code}><b>${a.code}</b> and <b>${b.code}</b> have exams at the <b>same time</b>, on ${examDay(b)} at ${clock(b.s)}.</p>`)}
-    <p>Leave one out, or ask your school what to do if you need both.</p>
-    <div>${codes.map((code) => html`<button type="button" class="b" key=${code} onClick=${() => removeCourse(code)}>Leave out ${code}</button>`)}</div>
+    ${clashes.map((exams) => html`<section key=${exams[0].code}><p>Exams at the <b>same time</b>, ${examDay(exams[0])}</p>${examTimes(exams)}</section>`)}
+    <p>Leave one out, or ask your school if you need both.</p>
+    <div>${clashing.map(({ code }) => html`<button type="button" class="b" key=${code} onClick=${() => removeCourse(code)}>Leave out ${code}</button>`)}</div>
   </div>`}
   ${busy.length > 0 &&
   html`<div class="exc day" role="status">
-    ${busy.map(
-      (exams) => html`<p key=${exams[0].day}>
-        ${exams.map((x, i) => html`${between(i, exams)}<b>${x.code}</b>`)}${' have exams on the '}<b>same day</b>, ${examDay(exams[0])}.${' '}
-        ${exams.map((x, i) => html`${between(i, exams)}<b>${x.code}</b>${' is '}${examTime(x)}`)}.
-      </p>`,
-    )}
+    ${busy.map((exams) => html`<section key=${exams[0].day}><p>Exams on the <b>same day</b>, ${examDay(exams[0])}</p>${examTimes(exams)}</section>`)}
   </div>`}`;
 }
 
