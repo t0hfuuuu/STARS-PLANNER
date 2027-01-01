@@ -6704,7 +6704,7 @@ kbd {
   margin: 0;
   padding: 0;
 }
-.stps li {
+.stps ol > li {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
   gap: 16px;
@@ -6736,7 +6736,7 @@ kbd {
   font-weight: 600;
   line-height: 1.3;
 }
-.stps li p {
+.stps ol > li p {
   max-width: 60ch;
   padding-top: 4px;
   line-height: 1.5;
@@ -6788,7 +6788,7 @@ kbd {
     padding-left: 16px;
     padding-right: 16px;
   }
-  .stps li {
+  .stps ol > li {
     grid-template-columns: 32px minmax(0, 1fr);
     gap: 12px;
   }
@@ -7257,5 +7257,162 @@ kbd {
 @container (max-width: 320px) {
   .cw .half small {
     display: none;
+  }
+}
+/* add/drop: one line per course, one open step at a time */
+.ad .crs.one {
+  padding: 10px 0;
+}
+.ad .crs.one .crt {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.ad .crs.one .crt > span {
+  font-weight: 600;
+}
+.ad .crs.one .u {
+  min-height: 0;
+  padding: 0;
+}
+.ad .find label {
+  display: block;
+  padding-top: 16px;
+}
+.ad .find .shot {
+  padding-top: 4px;
+}
+.ad .find .sht {
+  margin: 12px 0;
+}
+.std {
+  padding-top: 10px;
+  font-size: 18px;
+  line-height: 1.5;
+}
+.std b {
+  font-weight: 600;
+}
+.aim + .onp {
+  margin-top: 24px;
+}
+.onp h2 {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.onp p {
+  padding-top: 8px;
+  font-size: 18px;
+}
+.stps .cmh {
+  padding: 12px 0 4px;
+}
+.stps .cmh h2,
+.few h2 {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.stps ol > li.shut {
+  padding: 12px 0;
+}
+.stps .shut .no {
+  background: #e3e7ee;
+  color: #142a57;
+}
+.stps .shut.rk .no {
+  background: var(--red);
+  color: #fff;
+}
+.stps .shut h3 {
+  font-size: 17px;
+  font-weight: 500;
+}
+.stps .shut h3 b {
+  font-weight: 700;
+}
+.stps .shut h3 .u {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 500;
+}
+.stps .shut p {
+  padding-top: 0;
+}
+.few {
+  margin-top: 20px;
+  padding: 20px 24px 24px;
+  border-radius: 8px;
+  background: #fff;
+}
+.few .lk {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 8px;
+  padding-top: 14px;
+}
+.few .b {
+  display: grid;
+  gap: 2px;
+  padding: 10px 8px;
+  height: auto;
+  text-align: center;
+  justify-items: center;
+}
+.few .b small {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.few .b[aria-pressed="true"] {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+.gst ol {
+  list-style: decimal;
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 20px 0 0 24px;
+  max-width: 60ch;
+  line-height: 1.5;
+}
+.gst b {
+  font-weight: 600;
+}
+.gst .lk {
+  padding: 20px 0 8px;
+}
+@media (max-width: 900px) {
+  .few {
+    padding: 18px 16px;
+  }
+}
+/* add/drop: before and after one step. Navy, so it isn't mixed up with the plan's green and red */
+.p-planner .cmp.one {
+  margin-top: 18px;
+  padding: 0;
+}
+.cmp.one .cm2 {
+  padding-top: 0;
+}
+.mv .eq {
+  background-color: #e6eaf0;
+  color: #47536a;
+}
+.mv .new {
+  background-color: var(--navy);
+  color: #fff;
+}
+.mv .was {
+  color: var(--navy);
+}
+.mv .was::before,
+.ckey.mv .was {
+  border-color: var(--navy);
+  background: #f2f5fa;
+}
+@media (max-width: 700px) {
+  .stps .cmp.one {
+    margin-left: -44px;
   }
 }
