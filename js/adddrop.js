@@ -4,6 +4,7 @@
 // NTU registers students for these. They can't be added, dropped or moved, only swapped with another student.
 const SWAP_ONLY = /^(CC\d|ML0004)/;
 // NTUMods shows the places left in each index. This site can't, because it only reads NTU's pages once a day.
+const TOO_MANY = 30; // AU. More than this in one semester means something was entered twice or by mistake.
 const PLACES_PAGE = 'https://ntumods.com/mods/';
 const blankMoves = () => ({ ...blankState().plan.moves, semester: Classes.semester });
 const movesOf = (plan) => (plan.moves && plan.moves.semester === Classes.semester ? plan.moves : blankMoves());
@@ -80,6 +81,37 @@ function wayTo(courses, goal) {
   return steps && { week: staying.length ? measure(staying.map((c) => target[c.code])) : null, steps, risky: !safe };
 }
 
+// When nothing fits, this tries small changes to what the student asked for, and returns the ones that work.
+// Each one is { text, plan }, where plan holds what to save when the student picks it.
+function* findFixes(plan) {
+  const m = movesOf(plan),
+    tries = [];
+  const moves = (change) => ({ moves: { ...m, goal: null, ...change } });
+  const release = (code) => moves({ how: { ...m.how, [code]: SWAP_ONLY.test(code) ? 'any' : '' } }),
+    leave = (codes, from = m) => ({ add: from.add.filter((c) => !codes.includes(c)), how: { ...from.how, ...Object.fromEntries(codes.filter((c) => c in m.now).map((c) => [c, 'drop'])) } });
+  const kept = Object.keys(m.now).filter((c) => (m.how[c] || (SWAP_ONLY.test(c) ? 'keep' : '')) === 'keep' && (Classes.get(c) || { idx: [] }).idx.length > 1);
+  for (const c of kept) tries.push({ text: `Let ${c} ${SWAP_ONLY.test(c) ? 'swap' : 'move'}`, plan: release(c) });
+  for (const c of [...Object.keys(m.now), ...m.add]) if ((plan.full[c] || []).length) tries.push({ text: `Use the full indexes of ${c} again`, plan: { ...moves({}), full: { ...plan.full, [c]: [] } } });
+  if (plan.blocked.length) tries.push({ text: 'Stop keeping times free', plan: { ...moves({}), blocked: [] } });
+  const canLeave = [...m.add, ...Object.keys(m.now).filter((c) => !SWAP_ONLY.test(c) && m.how[c] !== 'drop')],
+    words = (c) => (m.add.includes(c) ? 'Leave out ' : 'Drop ') + c;
+  for (const c of canLeave) tries.push({ text: words(c), plan: moves(leave([c])) });
+  const works = function* (list, most = 6) {
+    const good = [];
+    for (const t of list) {
+      if (yield* canFit(moveCourses({ ...plan, ...t.plan }).courses)) good.push(t);
+      if (good.length === most) break;
+      yield;
+    }
+    return good;
+  };
+  const one = yield* works(tries),
+    inPairs = (codes) => codes.flatMap((a, i) => codes.slice(i + 1).map((b) => ({ text: words(a).slice(0, -a.length) === words(b).slice(0, -b.length) ? `${words(a)} and ${b}` : `${words(a)} and ${words(b).toLowerCase().replace(b.toLowerCase(), b)}`, plan: moves(leave([a, b])) })));
+  // If the only ways are to give up a new course, also look for a way to keep it
+  if (one.length && one.every((t) => t.text.startsWith('Leave out'))) return [...one, ...(yield* works(inPairs(canLeave.filter((c) => !m.add.includes(c))), 2))];
+  return one.length ? one : yield* works(inPairs(canLeave));
+}
+
 function useChanges(plan) {
   const m = movesOf(plan),
     [answer, setAnswer] = useState({ busy: true });
@@ -92,14 +124,10 @@ function useChanges(plan) {
     runSmoothly(findChanges(courses, plan.mode), () => wanted).then((ways) => {
       if (!ways) return;
       const picked = m.goal && wayTo(courses, m.goal);
-      setAnswer({
-        busy: false,
-        courses,
-        missing,
-        ways,
-        way: picked || ways[0] || null,
-        why: !ways.length && !picked && courses.length ? whyNoChange(courses, blockedOut) : null,
-      });
+      const way = picked || ways[0] || null,
+        why = !way && courses.length ? whyNoChange(courses, blockedOut) : null;
+      setAnswer({ busy: false, courses, missing, ways, way, why, fixes: null });
+      if (why && !missing.length) runSmoothly(findFixes(plan), () => wanted).then((fixes) => fixes && setAnswer((a) => ({ ...a, fixes })));
     });
     return () => (wanted = false);
   }, [key]);
@@ -115,6 +143,13 @@ function NowBox({ plan }) {
   const m = movesOf(plan),
     plans = savedPlans(plan).map((p, i) => [p && savedWeek({ ...plan, saved: p }) && p.got, i]).filter(([got]) => got);
   const add = (got) => wantMoves((now) => ({ now: { ...now.now, ...got }, add: now.add.filter((c) => !(c in got)) }));
+  // A whole list replaces the one before it, since STARS always shows every course. Returns what was there before.
+  const take = (got) => {
+    const now = movesOf(Store.state.plan),
+      earlier = Object.keys(now.now).some((c) => !(c in got)) ? now.now : null;
+    if (Object.keys(got).length) setMoves({ ...blankMoves(), now: got, add: now.add.filter((c) => !(c in got)) });
+    return earlier;
+  };
   const readFile = async (file) => {
     setProblem('');
     setPicture({ step: 'reading' });
@@ -123,10 +158,10 @@ function NowBox({ plan }) {
         { got } = matchRows(rows),
         codes = Object.keys(got),
         left = count > codes.length && count < 13 ? count - codes.length : 0;
-      if (codes.length) add(got);
+      const earlier = take(got);
       setPicture(
         codes.length
-          ? { step: 'done', text: `Added ${plural(codes.length, 'course')}. ${left ? `STARS shows ${count}, so add the other ${left > 1 ? left : 'one'} yourself. ` : ''}Check each index against STARS.`, short: left > 0 }
+          ? { step: 'done', text: `Added ${plural(codes.length, 'course')}. ${left ? `STARS shows ${count}, so add the other ${left > 1 ? left : 'one'} yourself. ` : ''}Check each index against STARS.`, short: left > 0, earlier, got }
           : { step: 'none', text: "We couldn't find your indexes in that picture. Crop it to the table in STARS, or type them." },
       );
     } catch (error) {
@@ -145,7 +180,10 @@ function NowBox({ plan }) {
     e.preventDefault();
     setPicture({ step: '' });
     const { got, unknown } = readIndexes(text);
-    if (Object.keys(got).length) add(got);
+    if (Object.keys(got).length > 2) {
+      const earlier = take(got);
+      if (earlier) setPicture({ step: 'done', text: `Added ${plural(Object.keys(got).length, 'course')}.`, earlier, got });
+    } else if (Object.keys(got).length) add(got);
     setProblem(
       unknown.length
         ? `NTU has no undergraduate class for ${joinWords(unknown)} in ${ntuTermText(Classes.semester)}. Check the number.`
@@ -176,6 +214,9 @@ function NowBox({ plan }) {
     ${picture.step &&
     html`<p class=${'sht ' + (picture.step === 'none' || picture.short ? 'no-go' : '')} role="status">
       ${picture.step === 'reading' ? 'Reading your screenshot. The first time takes a little longer.' : picture.text}
+      ${picture.earlier &&
+      html`${' '}This replaced your earlier list.${' '}
+        <button type="button" class="u" onClick=${() => (add({ ...picture.earlier, ...picture.got }), setPicture({ step: '' }))}>Keep both instead</button>`}
     </p>`}
     ${!Object.keys(m.now).length &&
     plans.length > 0 &&
@@ -362,17 +403,25 @@ function Changes({ plan, state, answer }) {
     </div>`;
   if (!courses || (answer.busy && !courses.length)) return html`<div class="res"><p class="t2" role="status">Working out your changes</p></div>`;
 
-  const release = (code) => wantMoves((x) => ({ how: { ...x.how, [code]: SWAP_ONLY.test(code) ? 'any' : '' }, add: x.add }));
-  if (!way)
+  if (!way) {
+    const count = Object.keys(m.now).length,
+      total = round1(Object.keys(m.now).reduce((sum, c) => sum + Classes.get(c).au, 0));
     return html`<div class=${'res' + (answer.busy ? ' wait' : '')}>
-      ${why && html`<p class="warn">${why.text}</p>
-        <div class="lk out">
-          ${why.codes.filter((c) => m.how[c] === 'keep' || (SWAP_ONLY.test(c) && !m.how[c])).map((c) => html`<button type="button" class="b" key=${c} onClick=${() => release(c)}>Let ${c} ${SWAP_ONLY.test(c) ? 'swap' : 'move'}</button>`)}
-          ${why.codes.filter((c) => (plan.full[c] || []).length).map((c) => html`<button type="button" class="b" key=${'f' + c} onClick=${() => Store.setPlan((p) => ({ full: { ...p.full, [c]: [] } }))}>Use full indexes of ${c} again</button>`)}
-          ${why.codes.filter((c) => m.add.includes(c)).map((c) => html`<button type="button" class="b" key=${'a' + c} onClick=${() => wantMoves((x) => ({ add: x.add.filter((o) => o !== c) }))}>Leave out ${c}</button>`)}
-          ${plan.blocked.length > 0 && html`<button type="button" class="b" onClick=${() => Store.setPlan({ blocked: [] })}>Stop keeping times free</button>`}
-        </div>`}
+      <section class="fixes">
+        <h2>These courses don't fit together yet</h2>
+        ${why && html`<p>${why.text}</p>`}
+        ${total > TOO_MANY &&
+        html`<p class="warn">You have ${count} courses and ${total} AU here, which is too many for one semester. Two lists may have been mixed up.</p>
+          <div class="lk"><button type="button" class="b go" onClick=${() => setMoves(blankMoves())}>Clear all and start again</button></div>`}
+        ${!answer.fixes
+          ? html`<p class="t2" role="status">Looking for ways to fix it</p>`
+          : answer.fixes.length
+            ? html`<h3>Any one of these fixes it</h3>
+                <div class="lk">${answer.fixes.map((f) => html`<button type="button" class="b" key=${f.text} onClick=${() => Store.setPlan(f.plan)}>${f.text}</button>`)}</div>`
+            : total <= TOO_MANY && html`<p>No small change fixes this. Check your indexes against STARS, or drop more than two courses.</p>`}
+      </section>
     </div>`;
+  }
 
   const { steps, week } = way,
     n = steps.length,
@@ -479,7 +528,7 @@ function AddDrop({ state }) {
         />
         <${AddList} ...${{ plan, state }} />
       </section>
-      ${answer.way && have.length > 0 && html`<button type="button" class="b go jump" onClick=${() => document.querySelector('.ad .cnt').scrollIntoView({ behavior: 'smooth' })}>See your changes</button>`}
+      ${(answer.way || answer.why) && have.length > 0 && html`<button type="button" class="b go jump" onClick=${() => document.querySelector('.ad .res').scrollIntoView({ behavior: 'smooth' })}>${answer.way ? 'See your changes' : 'See how to fix this'}</button>`}
       <p class="t2 sm plc">
         Uses your choices from Plan: ${plan.mode === 'even' ? 'spread it out' : 'pack it in'}${plan.blocked.length ? `, and keep ${joinWords(plan.blocked.map(blockText))} free` : ''}.${' '}
         <a class="u" href="#/planner">Change</a>
