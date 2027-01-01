@@ -395,11 +395,11 @@ function Courses() {
                         : 'Use the course list in your degree audit'}
               </p>
               <p class="t2 sm">Crop out your name and grades first. The picture stays on your device.</p>
-              <div class="pair">
-                <${PictureButton} onPicture=${readFile}>${status.step ? 'Choose another picture' : 'Choose a picture'}<//>
-                <${PasteBox} id="list-text" label="Copy your course list and paste it here" onText=${(t) => readText(t)} />
-              </div>
             </div>
+          </div>
+          <div class="pair">
+            <${PictureButton} onPicture=${readFile}>${status.step ? 'Choose another picture' : 'Choose a picture'}<//>
+            <${PasteBox} id="list-text" label="Copy your course list and paste it here" onText=${(t) => readText(t)} />
           </div>
         </section>
         <section>
