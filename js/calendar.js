@@ -31,13 +31,12 @@ function currentTerm(day = today()) {
   return md > 1207 ? year + '-2' : md > 510 ? year + '-1' : year - 1 + '-2';
 }
 
-const awayText = (day, from) => (day - from === 1 ? 'tomorrow' : `in ${day - from} days`);
 // 'Starts Mon 11 Jan, in 10 days', 'Week 5', 'Recess week' and so on. Empty when there are no dates for it.
 function termStatus(id, day = today()) {
   if (id < currentTerm(day)) return 'Finished';
   const t = datesOf(id);
   if (!t) return '';
-  if (day < t.start) return `Starts ${dayText(t.start)}, ${awayText(t.start, day)}`;
+  if (day < t.start) return 'Starts ' + dayText(t.start);
   if (day >= t.exams) return 'Revision and exams until ' + dayText(t.end);
   if (day >= t.recess && day < t.recess + 7) return 'Recess week';
   return 'Week ' + (Math.floor((day - t.start) / 7) + (day < t.recess ? 1 : 0));
@@ -48,13 +47,14 @@ function todayAtNTU(day = today()) {
   const id = currentTerm(day),
     t = datesOf(id);
   if (!t) return termText(id);
-  if (day < t.start) return `${id.endsWith('1') ? 'Summer' : 'Winter'} break. ${shortTerm(id)} starts ${dayText(t.start)}, ${awayText(t.start, day)}`;
-  const now = termStatus(id, day) === 'Recess week' ? 'Recess week. Classes start again ' + dayText(t.recess + 7) : `${shortTerm(id)}, ${termStatus(id, day).replace(/^R/, 'r')}`;
+  if (day < t.start) return `${id.endsWith('1') ? 'Summer' : 'Winter'} break, ${t.start - day} ${t.start - day === 1 ? 'day' : 'days'} left`;
+  const status = termStatus(id, day),
+    now = status === 'Recess week' ? 'Recess week, back ' + dayText(t.recess + 7) : /^Week/.test(status) ? `${shortTerm(id)}, ${status}` : status;
   // A public holiday today, or later this week
   const week = [0, 1, 2, 3, 4, 5, 6].map((n) => day + n).filter((d) => CALENDAR.holidays[iso(d)] && !/^(Sat|Sun)/.test(dayText(d)))[0];
   if (!week) return now;
   const name = CALENDAR.holidays[iso(week)];
-  return week === day ? `${name}, a public holiday. ${now}` : `${now}. ${name} is a public holiday on ${dayText(week)}`;
+  return week === day ? `${name} today. ${now}` : `${now}. ${name} on ${dayText(week)}`;
 }
 
 // Every semester from the student's first one until now
