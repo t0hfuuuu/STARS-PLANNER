@@ -1,7 +1,7 @@
 // Made by tools/get-classes.js from NTU's Class Schedule. Don't edit this by hand.
 var NTU_CLASSES = {
 "semester": "AY2026 Semester 2",
-"checked": "2026-12-31T21:54:37.298Z",
+"checked": "2027-01-01T21:52:42.682Z",
 "exams": {
 "AAB20D":["2027-04-26",780,150],
 "AAE18D":["2027-04-27",540,150],
