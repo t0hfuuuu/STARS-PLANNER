@@ -413,7 +413,7 @@ function YourCourses({ state }) {
         ${list.map((c) => {
           const check = canTake(c, state, codes),
             full = plan.full[c.code] || [];
-          return html`<div class="crs" key=${c.code}>
+          return html`<div class="crs" key=${c.code} data-course=${c.code}>
             <div class="crt">
               <h4>${c.code}</h4>
               <span>${c.au} AU</span>
@@ -588,7 +588,7 @@ function IndexList({ picks }) {
       ? html`<button type="button" aria-label=${`Copy ${what} ${text}`} onClick=${() => copy(text)}><b>${text}</b><${Icon} name=${copied === text ? 'check' : 'copy'} size=${15} /></button>`
       : html`<span>No class times</span>`;
   return html`<ul class="ixl">
-      ${picks.map(([code, no]) => html`<li key=${code}>${part(code, 'course code')}${part(no, 'index')}</li>`)}
+      ${picks.map(([code, no]) => html`<li key=${code} data-course=${code}>${part(code, 'course code')}${part(no, 'index')}</li>`)}
     </ul>
     <p class="vh" aria-live="polite">${copied && copied + ' copied'}</p>`;
 }
@@ -803,6 +803,7 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
               return html`<button
                 type="button"
                 key=${s.code + s.kind + s.d + s.s}
+                data-slot=${s.code}
                 class=${'k' + (picked === s.code ? ' sel' : '') + (s.e - s.s < 80 ? ' short' : '') + (lanes > 1 ? ' slim' : '') + (rare ? ' rare' : '')}
                 aria-pressed=${String(picked === s.code)}
                 aria-label=${s.code + ' index ' + s.no + '. ' + slotText(s) + (s.v ? ', ' + s.v : '') + '. See other indexes'}
