@@ -76,11 +76,14 @@ const countText = (count) => {
 const colorOf = (course) => category(course.cat).color;
 const DEEP = { '#d7143f': '#a30c2e', '#1d5fb0': '#164a8c', '#ffb422': '#7a4e00', '#12805c': '#0c5c42' };
 
+// The hours to show. NTU's classes start at half past, so the rows do too, and every class fills its boxes.
+const rowAt = (t, round) => round((t - 30) / 60) * 60 + 30;
+const rowsIn = (frame) => (frame.to - frame.from) / 60;
 function frameOf(slots, blocked = []) {
   const all = [...slots, ...blocked];
   return {
-    from: Math.min(510, ...all.map((s) => Math.floor(s.s / 60) * 60)),
-    to: Math.max(1110, ...all.map((s) => Math.ceil(s.e / 30) * 30)),
+    from: Math.min(510, ...all.map((s) => rowAt(s.s, Math.floor))),
+    to: Math.max(1110, ...all.map((s) => rowAt(s.e, Math.ceil))),
     days: slots.some((s) => s.d === 6) ? 7 : slots.some((s) => s.d === 5) ? 6 : 5,
   };
 }
@@ -438,8 +441,8 @@ function Exams({ plan }) {
   if (!showExams(plan)) return null;
   const codes = plan.courses.map((c) => c.code),
     list = Classes.examsFor(codes),
-    none = codes.filter((code) => !Classes.exams[code]),
     out = Object.keys(Classes.exams).length > 0;
+  if (out && !list.length) return null; // none of these courses has an exam
   return html`<section class="exs">
     <h2>Exams</h2>
     ${list.length > 0 &&
@@ -447,7 +450,7 @@ function Exams({ plan }) {
       ${list.map((x) => {
         return html`<li key=${x.code}>
           <b>${examDay(x)}</b>
-          <span>${x.code}, ${examTime(x)}</span>
+          <span class="xt"><strong>${x.code}</strong>${examTime(x)}</span>
           ${x.clash.length > 0 && html`<small class="no-go">Clashes with ${joinWords(x.clash)}</small>`}
           ${x.sameDay.length > 0 && html`<small class="same">Same day as ${joinWords(x.sameDay)}</small>`}
           ${!x.sameDay.length && x.dayBefore.length > 0 && html`<small>The day after ${joinWords(x.dayBefore)}</small>`}
@@ -456,8 +459,7 @@ function Exams({ plan }) {
       })}
     </ol>`}
     ${out
-      ? html`${none.length > 0 && html`<p class="t2 sm">NTU lists no exam for ${joinWords(none)}.</p>`}
-          ${list.length > 0 && html`<p class="t2 sm">From NTU's exam timetable. Dates can still change.</p>`}`
+      ? html`<p class="t2 sm">From NTU's exam timetable. Dates can still change.</p>`
       : html`<p class="t2 sm">NTU hasn't put out the exam dates for ${ntuTermText(plan.semester)} yet.</p>`}
   </section>`;
 }
@@ -661,10 +663,7 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
     setGot(best[(at + n + best.length) % best.length].got);
   };
   const frame = frameOf(week.slots, plan.blocked.filter((b) => b.d < 5));
-  const hours = [];
-  for (let t = Math.ceil((frame.from - 30) / 120) * 120 + 30; t <= frame.to; t += 120) if (t >= frame.from) hours.push(t);
-  if (frame.to - hours[hours.length - 1] >= 60) hours.push(frame.to);
-  const y = (t) => ((t - frame.from) / (frame.to - frame.from)) * 100 + '%';
+  const hours = Array.from({ length: rowsIn(frame) }, (_, i) => frame.from + i * 60);
 
   // Other indexes for the class that was tapped
   let others = [];
@@ -709,10 +708,11 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
             <button type="button" aria-label="Next timetable" onClick=${() => step(1)}><${Icon} name="right" /></button>
           </div>`}
         </div>
+        <div class="tt" style=${{ ...columnLines(frame), '--rows': rowsIn(frame) }}>
         <div class="days" style=${dayGrid(frame)} aria-hidden="true">${DAY_SHORT.slice(0, frame.days).map((d) => html`<span>${d}</span>`)}</div>
         <div class="wk">
-          <div class="hrs" aria-hidden="true">${hours.map((t) => html`<span style=${{ top: y(t) }}>${clock(t)}</span>`)}</div>
-          <div class="grid" style=${{ ...columnLines(frame), '--rows': (frame.to - frame.from) / 60, height: Math.max(560, (frame.to - frame.from) * 1.03) + 'px' }}>
+          <div class="hrs" aria-hidden="true">${hours.map((t) => html`<span>${clock(t)}</span>`)}</div>
+          <div class="grid">
             ${plan.blocked
               .filter((b) => b.d < frame.days)
               .map((b) => html`<div class="zz" style=${place(b, frame)}>${clock(b.s)} to ${clock(b.e)}</div>`)}
@@ -723,7 +723,7 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
               return html`<button
                 type="button"
                 key=${s.code + s.kind + s.d + s.s}
-                class=${'k' + (picked === s.code ? ' sel' : '') + (s.e - s.s < 80 ? ' short' : '') + (rare ? ' rare' : '')}
+                class=${'k' + (picked === s.code ? ' sel' : '') + (s.e - s.s < 80 ? ' short' : '') + (lanes > 1 ? ' slim' : '') + (rare ? ' rare' : '')}
                 aria-pressed=${String(picked === s.code)}
                 aria-label=${s.code + ' index ' + s.no + '. ' + slotText(s) + (s.v ? ', ' + s.v : '') + '. See other indexes'}
                 style=${{
@@ -739,6 +739,7 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
               </button>`;
             })}
           </div>
+        </div>
         </div>
         ${!chosen && html`<p class="t2 tp">Tap a class to see its room and other indexes. Pale ones are lectures.</p>`}
         ${chosen &&
@@ -837,8 +838,8 @@ function Planner({ step }) {
     <div class="band pb">
       <div class="w">
         <div>
+          ${Classes.semester && html`<p class="badge">${ntuTermText((courses.length && plan.semester) || Classes.semester)}</p>`}
           <h1 tabindex="-1">${step === 'week' ? 'Your week' : 'Plan your semester'}</h1>
-          ${Classes.semester && html`<p class="when">${ntuTermText((courses.length && plan.semester) || Classes.semester)}</p>`}
         </div>
         <ol class="tabs" aria-label="Planning steps">
           ${PLAN_STEPS.map(
