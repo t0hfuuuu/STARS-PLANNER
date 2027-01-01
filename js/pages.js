@@ -351,7 +351,7 @@ function Home() {
     <${Top} page="home" />
     <main class="w hm2">
       <div class="say">
-        <p class="when">${todayAtNTU()}</p>
+        <p class="badge">${todayAtNTU()}</p>
         <h1 tabindex="-1">${round1(t.done)} AU done<br />${t.n ? round1(t.left) + ' to go' : ''}</h1>
         <p>
           ${about ? `${about.degree}, Year ${about.year}. ` : ''}${t.now
