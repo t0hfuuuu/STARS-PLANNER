@@ -6829,3 +6829,34 @@ kbd {
     margin: 4px 0 0;
   }
 }
+/* add/drop: reading a screenshot, and the choices that come from Plan */
+.ad .shot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding-top: 12px;
+}
+.ad .shot small {
+  flex: 1 1 130px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--t2);
+}
+.ad .sht {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #e3f3ea;
+  color: #0c4a33;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.ad .sht.no-go {
+  background: #fff3d6;
+  color: #4a3300;
+}
+.ad .plc {
+  padding: 0 4px;
+  line-height: 1.5;
+}
