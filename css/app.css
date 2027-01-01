@@ -6045,11 +6045,35 @@ kbd {
 .exc b {
   font-weight: 600;
 }
+.exc section {
+  display: grid;
+  gap: 6px;
+}
+.exc section + section {
+  padding-top: 8px;
+}
+.exc ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.exc li {
+  display: flex;
+  gap: 8px;
+}
 .exc div {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   padding-top: 6px;
+}
+@media (max-width: 560px) {
+  .exc ul {
+    flex-direction: column;
+  }
 }
 @media (max-width: 900px) {
   .exs,
