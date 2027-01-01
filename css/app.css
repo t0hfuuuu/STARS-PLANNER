@@ -6310,3 +6310,112 @@ kbd {
 .p-courses .in1 .ok {
   column-gap: 8px;
 }
+
+/* ---- courses by semester ---- */
+.cur .hd {
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.p-home .cur .hd {
+  align-items: flex-start;
+}
+.tsw {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tsw span {
+  margin-right: 8px;
+}
+.tsw button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--tx);
+  cursor: pointer;
+}
+.tsw button:hover:not(:disabled) {
+  background: #f3f5f7;
+}
+.tsw button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.cur > .u {
+  margin: 12px 0 8px;
+}
+.p-courses .sem {
+  padding-top: 20px;
+}
+.p-courses .two .sem .hd {
+  justify-content: flex-start;
+  gap: 2px 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.p-courses .sem h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.p-courses .sem .au {
+  margin-left: auto;
+}
+.p-courses .tow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 15px;
+}
+.p-courses .tow label {
+  flex: none;
+}
+.p-courses .tow select {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .tsw {
+    width: 100%;
+  }
+  .tsw span {
+    margin-right: auto;
+  }
+  .p-courses .tow {
+    display: grid;
+    gap: 6px;
+  }
+}
+.p-courses .two .sem .hd span {
+  width: auto;
+  flex: none;
+}
+
+/* what is happening at NTU today */
+.p-home .say .when {
+  margin: 0 0 14px;
+  font-size: 17px;
+  font-weight: 600;
+  max-width: none;
+}
+.p-planner .band .when {
+  margin-top: 6px;
+  font-size: 17px;
+}
+@media (max-width: 900px) {
+  .p-home::before {
+    height: 456px;
+  }
+  .p-home .say {
+    padding-top: 64px;
+  }
+  .p-home .say .when,
+  .p-planner .band .when {
+    padding-top: 0;
+    font-size: 16px;
+  }
+}
