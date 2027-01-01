@@ -52,5 +52,12 @@ function App() {
 }
 
 Store.start();
+// A page left open overnight moves on to the new day when the student comes back to it.
+let openedOn = today();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || openedOn === today()) return;
+  openedOn = today();
+  Store.open(Store.state);
+});
 render(html`<${App} />`, document.getElementById('app'));
 Account.start();
