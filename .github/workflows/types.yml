@@ -38,7 +38,10 @@ jobs:
             git commit -m "Update course types from NTU"
             git pull --rebase
             git push
-            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+            # GitHub normally starts this by itself after a save. Asking again would cancel one of the two and leave a red cross.
+            sleep 30
+            built=$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq .commit || true)
+            if [ "$built" != "$(git rev-parse HEAD)" ]; then gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"; fi
           fi
       - name: Say what changed
         run: |
