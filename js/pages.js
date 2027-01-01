@@ -406,6 +406,7 @@ function SavedWeek({ week, colors, plan, fixed }) {
         const pale = s.kind === 'LEC',
           color = colors[s.code];
         return html`<span
+          data-slot=${s.code}
           class=${'s' + (s.e - s.s < 80 ? ' tiny' : '') + (lanes > 1 ? ' half' : '')}
           style=${{ ...place(s, frame, lane, lanes), background: pale ? `color-mix(in srgb, ${color} 15%, #ffffff)` : color, color: pale ? DEEP[color] : color === '#ffb422' ? '#16213a' : '#fff' }}
           ><b>${s.code}</b>${!pale && html`<span>${week.got[s.code]}</span>`}</span
