@@ -110,12 +110,40 @@ function useChanges(plan) {
 
 function NowBox({ plan }) {
   const [text, setText] = useState(''),
-    [problem, setProblem] = useState('');
+    [problem, setProblem] = useState(''),
+    [picture, setPicture] = useState({ step: '' });
   const m = movesOf(plan),
     plans = savedPlans(plan).map((p, i) => [p && savedWeek({ ...plan, saved: p }) && p.got, i]).filter(([got]) => got);
   const add = (got) => wantMoves((now) => ({ now: { ...now.now, ...got }, add: now.add.filter((c) => !(c in got)) }));
+  const readFile = async (file) => {
+    setProblem('');
+    setPicture({ step: 'reading' });
+    try {
+      const { rows, count } = await readIndexPicture(file),
+        { got } = matchRows(rows),
+        codes = Object.keys(got),
+        left = count > codes.length && count < 13 ? count - codes.length : 0;
+      if (codes.length) add(got);
+      setPicture(
+        codes.length
+          ? { step: 'done', text: `Added ${plural(codes.length, 'course')}. ${left ? `STARS shows ${count}, so add the other ${left > 1 ? left : 'one'} yourself. ` : ''}Check each index against STARS.`, short: left > 0 }
+          : { step: 'none', text: "We couldn't find your indexes in that picture. Crop it to the table in STARS, or type them." },
+      );
+    } catch (error) {
+      console.error(error);
+      setPicture({ step: 'none', text: "We couldn't open that picture. Try another one, or type your indexes." });
+    }
+  };
+  // Lets students paste a screenshot straight into the box
+  const paste = (e) => {
+    const file = [...((e.clipboardData && e.clipboardData.files) || [])].find((f) => f.type.startsWith('image/'));
+    if (!file) return;
+    e.preventDefault();
+    readFile(file);
+  };
   const submit = (e) => {
     e.preventDefault();
+    setPicture({ step: '' });
     const { got, unknown } = readIndexes(text);
     if (Object.keys(got).length) add(got);
     setProblem(
@@ -139,10 +167,19 @@ function NowBox({ plan }) {
         aria-describedby="have-note"
         value=${text}
         onInput=${(e) => (setText(e.target.value), setProblem(''))}
+        onPaste=${paste}
       />
       <button type="submit" class="b go" disabled=${Classes.state !== 'ready'}>Add</button>
     </div>
-    <p id="have-note" class=${problem ? 'bad' : 'hint'} role="status">${problem || 'You can paste your whole list from STARS.'}</p>
+    <p id="have-note" class=${problem ? 'bad' : 'hint'} role="status">${problem || 'You can also paste your list or a screenshot from STARS.'}</p>
+    <div class="lk shot">
+      <${PictureButton} onPicture=${readFile}>Use a screenshot<//>
+      <small>It's read on your device and never uploaded.</small>
+    </div>
+    ${picture.step &&
+    html`<p class=${'sht ' + (picture.step === 'none' || picture.short ? 'no-go' : '')} role="status">
+      ${picture.step === 'reading' ? 'Reading your screenshot. The first time takes a little longer.' : picture.text}
+    </p>`}
     ${!Object.keys(m.now).length &&
     plans.length > 0 &&
     html`<div class="lk use">
@@ -358,7 +395,7 @@ function Changes({ plan, state, answer }) {
     <${ExamWarnings} plan=${{ semester: Classes.semester }} codes=${after} onLeave=${(c) => (m.add.includes(c) ? wantMoves((x) => ({ add: x.add.filter((o) => o !== c) })) : wantMoves((x) => ({ how: { ...x.how, [c]: 'drop' } })))} />
     <p class="cnt" aria-live="polite">
       <strong>${n}</strong>
-      <span>${finished ? 'changes left. You have made them all' : !n ? 'changes needed. Your timetable already works' : n === 1 ? 'change gets you there' : 'changes get you there'}</span>
+      <span>${finished ? 'changes left. You have made them all' : !n ? (Object.keys(m.how).length || m.add.length ? 'changes needed. Your timetable already works' : 'changes so far. Choose what to move, drop or add') : n === 1 ? 'change gets you there' : 'changes get you there'}</span>
     </p>
     ${way.risky && html`<p class="warn">There's no order that keeps all your places. Ask your school before you drop anything.</p>`}
     ${n > 0 &&
@@ -428,7 +465,10 @@ function AddDrop({ state }) {
         <${AddList} ...${{ plan, state }} />
       </section>
       ${answer.way && have.length > 0 && html`<button type="button" class="b go jump" onClick=${() => document.querySelector('.ad .cnt').scrollIntoView({ behavior: 'smooth' })}>See your changes</button>`}
-      <${Filters} plan=${plan} costs=${[]} change=${(c) => Store.setPlan((p) => ({ ...c, moves: { ...movesOf(p), goal: null } }))} oneOffs />
+      <p class="t2 sm plc">
+        Uses your choices from Plan: ${plan.mode === 'even' ? 'spread it out' : 'pack it in'}${plan.blocked.length ? `, and keep ${joinWords(plan.blocked.map(blockText))} free` : ''}.${' '}
+        <a class="u" href="#/planner">Change</a>
+      </p>
     </div>
     <${Changes} ...${{ plan, state, answer }} />
   </div>`;
