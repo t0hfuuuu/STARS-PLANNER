@@ -29,6 +29,8 @@ const ICONS = {
   left: 'M15 5l-7 7 7 7',
   right: 'M9 5l7 7-7 7',
   alert: 'M12 8v5M12 17v.01M12 3l10 18H2z',
+  copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
+  out: 'M14 5h5v5M19 5l-9 9M17 14v5H5V7h5',
   lock: 'M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
 };
 const Icon = ({ name, size = 18 }) => html`<svg
