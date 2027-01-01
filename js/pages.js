@@ -38,7 +38,7 @@ function Welcome() {
       <div class="w hi">
         <div class="tx">
           <h1 tabindex="-1">Plan before STARS opens</h1>
-          <p>Pick your courses. See every timetable that works, and the index numbers to enter.</p>
+          <p>Pick your courses. See the timetables that fit best, and the index numbers to enter.</p>
           <a class="b go big" href=${'#/' + start[0]}>${start[1]}</a>
           <p class="ug">For NTU undergraduates only for now</p>
         </div>
@@ -48,7 +48,7 @@ function Welcome() {
       <section class="see">
         <div class="w">
           <div class="shd">
-            <h2>See every timetable that fits</h2>
+            <h2>See the timetables that fit best</h2>
             <p>Block the times you can't make and the rest rearranges. Try it with this sample.</p>
           </div>
           <div class="g2">
@@ -361,6 +361,7 @@ function Home() {
       </div>
       <${Notice} />
       <${FinishedNotice} edit />
+      <${AddDropNotice} />
       <section class="panel" aria-labelledby="h-left">
         <div class="hd"><h2 id="h-left">AU by type</h2><a class="u sm" href="#/audit">${state.audit.mode === 'audit' ? 'Send a new audit' : 'Add your degree audit'}</a></div>
         <${AUTable} data=${data} />
@@ -405,7 +406,7 @@ function SavedWeek({ week, colors, plan, fixed }) {
         const pale = s.kind === 'LEC',
           color = colors[s.code];
         return html`<span
-          class=${'s' + (s.e - s.s < 80 ? ' tiny' : '')}
+          class=${'s' + (s.e - s.s < 80 ? ' tiny' : '') + (lanes > 1 ? ' half' : '')}
           style=${{ ...place(s, frame, lane, lanes), background: pale ? `color-mix(in srgb, ${color} 15%, #ffffff)` : color, color: pale ? DEEP[color] : color === '#ffb422' ? '#16213a' : '#fff' }}
           ><b>${s.code}</b>${!pale && html`<span>${week.got[s.code]}</span>`}</span
         >`;
