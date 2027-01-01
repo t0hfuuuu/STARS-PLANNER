@@ -8,7 +8,7 @@ const blankState = () => ({
   v: 2,
   about: null, // { degree, college, year, intake, join }
   audit: { mode: 'none', rows: {}, updated: '' }, // mode: 'audit' (real numbers), 'estimate' or 'none'
-  taken: [], // courses passed: { code, name, au, cat }
+  taken: [], // courses passed: { code, name, au, cat, term }. calendar.js explains term
   now: [], // courses registered this semester
   exempt: [], // { cat, name, au }
   types: {}, // course types the student confirmed because NTU's pages don't say: { SC4018: 'mpe' }
@@ -64,7 +64,8 @@ function unpackState(saved) {
     const text = (x, most = 200) => (typeof x === 'string' ? x.slice(0, most) : '');
     const course = (c) => c && typeof c.code === 'string' && Number.isFinite(c.au);
     const plain = (c) => ({ code: text(c.code, 12), name: text(c.name), au: c.au, cat: category(c.cat).k });
-    for (const key of ['taken', 'now']) if (isList(raw[key])) clean[key] = raw[key].filter(course).map(plain);
+    const dated = (c) => ({ ...plain(c), term: isTerm(c.term) ? c.term : '' });
+    for (const key of ['taken', 'now']) if (isList(raw[key])) clean[key] = raw[key].filter(course).map(dated);
     if (isList(raw.exempt))
       clean.exempt = raw.exempt.filter((c) => c && Number.isFinite(c.au)).map((c) => ({ cat: category(c.cat).k, name: text(c.name), au: c.au }));
     if (raw.about && typeof raw.about.degree === 'string')
@@ -135,7 +136,7 @@ const Store = {
   canSave: true,
 
   start() {
-    this.state = unpackState(disk.read(SAVE_KEY)) || blankState();
+    this.state = sortTerms(unpackState(disk.read(SAVE_KEY)) || blankState());
     disk.remove(OLD_KEY);
   },
   tell() {
@@ -153,7 +154,7 @@ const Store = {
   },
   // Swaps in a whole saved copy, for example after logging in.
   open(state) {
-    this.state = state || blankState();
+    this.state = sortTerms(state || blankState());
     this.tell();
   },
   clearBrowser() {
