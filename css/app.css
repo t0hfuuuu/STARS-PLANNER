@@ -6045,35 +6045,30 @@ kbd {
 .exc b {
   font-weight: 600;
 }
-.exc section {
+.exc section,
+.exc ul {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 .exc section + section {
-  padding-top: 8px;
+  padding-top: 12px;
 }
+/* one exam on each line, with the codes and the times in two columns */
 .exc ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 28px;
+  grid-template-columns: max-content max-content;
+  column-gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .exc li {
-  display: flex;
-  gap: 8px;
+  display: contents;
 }
 .exc div {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   padding-top: 6px;
-}
-@media (max-width: 560px) {
-  .exc ul {
-    flex-direction: column;
-  }
 }
 @media (max-width: 900px) {
   .exs,
