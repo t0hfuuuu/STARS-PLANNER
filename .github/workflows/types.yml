@@ -1,6 +1,7 @@
 # Checks NTU every morning for new courses in each degree, and for courses that changed type
-# (Core, MPE, Professional Series or BDE), and updates the website. It opens an issue to tell you
-# what it changed, and what needs a person to look at.
+# (Core, MPE, Professional Series or BDE), and updates the website. It also reads NTU's academic calendar,
+# so the site is always on the same semester as NTU. It opens an issue to tell you what it changed,
+# and what needs a person to look at.
 # You can also run it by hand: Actions, Update course types, Run workflow.
 name: Update course types
 on:
@@ -26,6 +27,8 @@ jobs:
           node-version: 22
       - name: Get the tool that reads PDFs
         run: sudo apt-get update -q && sudo apt-get install -y -q poppler-utils
+      - name: Read NTU's academic calendar
+        run: node tools/get-calendar.js
       - run: node tools/get-types.js
       - name: Test the new lists
         run: node --test --test-name-pattern="has lists for every degree"
@@ -33,9 +36,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/types.js tools/types-seen.json
+          git add data/types.js data/semesters.js tools/types-seen.json
           if ! git diff --cached --quiet; then
-            git commit -m "Update course types from NTU"
+            git commit -m "Update course types and dates from NTU"
             git pull --rebase
             git push
             # GitHub normally starts this by itself after a save. Asking again would cancel one of the two and leave a red cross.
@@ -45,6 +48,7 @@ jobs:
           fi
       - name: Say what changed
         run: |
-          if [ -f "$REPORT" ]; then
-            gh issue create --title "Course types, $(TZ=Asia/Singapore date '+%-d %b %Y')" --body-file "$REPORT"
+          cat "$REPORT.calendar" >> "$REPORT" 2>/dev/null || true
+          if [ -s "$REPORT" ]; then
+            gh issue create --title "NTU changes, $(TZ=Asia/Singapore date '+%-d %b %Y')" --body-file "$REPORT"
           fi
