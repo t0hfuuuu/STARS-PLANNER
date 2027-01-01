@@ -206,6 +206,34 @@ const CategorySelect = ({ value, onChange, ...rest }) => html`<select
 </select>`;
 
 // A button that opens the file picker for a screenshot.
+// Pointing at a course in a list lights up its classes in every timetable on the page, and fades the rest.
+// Lists carry data-course and classes carry data-slot. One style rule does it, so it still holds when a timetable redraws.
+const lightSheet = (() => {
+  try {
+    const sheet = new CSSStyleSheet();
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    return sheet;
+  } catch {
+    return null; // an old browser: no lighting up, and the rest works as before
+  }
+})();
+let litCourse = '';
+function lightUp(code) {
+  if (!lightSheet || code === litCourse) return;
+  litCourse = code;
+  lightSheet.replaceSync(
+    /^[A-Z0-9]+$/.test(code) ? `[data-slot]:not([data-slot="${code}"]) { opacity: 0.2 !important } [data-slot="${code}"] { opacity: 1 !important; outline: 3px solid #142a57; outline-offset: -3px }` : '',
+  );
+}
+const courseAt = (el) => ((el && el.closest && el.closest('[data-course]')) || { dataset: {} }).dataset.course || '';
+if (lightSheet) {
+  document.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && lightUp(courseAt(e.target)));
+  document.documentElement.addEventListener('pointerleave', () => lightUp(''));
+  document.addEventListener('focusin', (e) => e.target.matches(':focus-visible') && lightUp(courseAt(e.target)));
+  document.addEventListener('focusout', () => lightUp(''));
+  addEventListener('hashchange', () => lightUp(''));
+}
+
 function PictureButton({ onPicture, children, go }) {
   const input = useRef();
   return html`<button type="button" class=${'b' + (go ? ' go' : '')} onClick=${() => input.current.click()}>${children}</button>
