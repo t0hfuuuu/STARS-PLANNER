@@ -27,7 +27,11 @@ jobs:
           git commit -m "Update classes from NTU"
           git pull --rebase
           git push
-      - name: Rebuild the website
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      - name: Rebuild the website if GitHub hasn't
+        run: |
+          # GitHub normally starts this by itself after a save. Asking again would cancel one of the two and leave a red cross.
+          sleep 30
+          built=$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq .commit || true)
+          if [ "$built" != "$(git rev-parse HEAD)" ]; then gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"; fi
         env:
           GH_TOKEN: ${{ github.token }}
