@@ -7099,8 +7099,22 @@ kbd {
   font-weight: 600;
 }
 .cw .half {
+  place-content: center;
   font-size: 11px;
+  line-height: 1.05;
   writing-mode: vertical-rl;
+}
+.cw .s small {
+  font-size: 10px;
+  font-weight: 500;
+}
+.cw .flat {
+  border-width: 1px;
+  font-size: 10px;
+  line-height: 1;
+}
+.cmp .wks {
+  padding-top: 8px;
 }
 .cw .eq,
 .ckey .eq {
@@ -7237,6 +7251,11 @@ kbd {
     font-size: 10px;
   }
   .pg .mini .mg > .s.half span {
+    display: none;
+  }
+}
+@container (max-width: 320px) {
+  .cw .half small {
     display: none;
   }
 }
