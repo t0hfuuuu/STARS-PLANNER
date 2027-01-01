@@ -21,7 +21,8 @@ const blankState = () => ({
     skipOneOffs: false,
     mode: 'pack',
     full: {}, // index numbers marked as full, by course
-    saved: null, // { got: { SC2001: '10211' }, when }
+    saved: null, // Plan 1: { got: { SC2001: '10211' }, when }
+    backups: [null, null], // Plans 2 and 3, in the same form
   },
 });
 
@@ -52,6 +53,7 @@ function packState(state) {
   return JSON.stringify({ ...state, plan: { ...state.plan, courses: state.plan.courses.map(packCourse) } });
 }
 
+const savedPlan = (p) => (p && p.got && typeof p.got === 'object' ? p : null);
 // Checks saved data before using it, so a damaged or edited copy can't break the page.
 function unpackState(saved) {
   try {
@@ -92,7 +94,8 @@ function unpackState(saved) {
         mode: raw.plan.mode === 'even' ? 'even' : 'pack',
         full: raw.plan.full || {},
         courses: raw.plan.courses.filter(course).filter((c) => c.on !== false).map((c) => ({ ...unpackCourse(c), ...plain(c), on: true })),
-        saved: raw.plan.saved && raw.plan.saved.got ? raw.plan.saved : null,
+        saved: savedPlan(raw.plan.saved),
+        backups: [0, 1].map((i) => savedPlan(isList(raw.plan.backups) && raw.plan.backups[i])),
         semester: text(raw.plan.semester, 40),
       };
     return clean;
