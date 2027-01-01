@@ -27,7 +27,7 @@ function currentPage() {
   } else if (!['welcome', 'privacy'].includes(name) && Account.on && !Account.signedIn && !Account.guest && !Store.state.setUp && !Store.state.plan.courses.length) {
     name = 'login'; // with accounts on, new visitors log in or choose to go on without one
   }
-  return { name, step: step === 'week' ? 'week' : 'pick' };
+  return { name, step: ['week', 'change'].includes(step) ? step : 'pick' };
 }
 
 function App() {
