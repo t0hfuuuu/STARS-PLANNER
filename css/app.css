@@ -6810,7 +6810,7 @@ kbd {
   white-space: nowrap;
 }
 .ad .find + .crs {
-  margin-top: 10px;
+  margin-top: 14px;
 }
 .ad .two select {
   padding-left: 10px;
@@ -6831,20 +6831,13 @@ kbd {
 }
 /* add/drop: reading a screenshot, and the choices that come from Plan */
 .ad .shot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  padding-top: 12px;
+  padding-top: 16px;
 }
-.ad .shot small {
-  flex: 1 1 130px;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--t2);
+.ad .shot .b {
+  width: 100%;
 }
 .ad .sht {
-  margin-top: 12px;
+  margin-top: 16px;
   padding: 10px 14px;
   border-radius: 8px;
   background: #e3f3ea;
