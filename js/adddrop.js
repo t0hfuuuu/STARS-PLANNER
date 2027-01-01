@@ -29,6 +29,27 @@ function AddDropNotice() {
   return html`<p class="notice adn"><span>${dates.text}</span><a class="u" href="#/planner/change">Plan your changes</a></p>`;
 }
 
+// ---- The timetable they planned ----
+
+// The locked plan, as { code: index }. If this page has replaced the locked plan since, the one from before counts.
+const plannedGot = (plan) => movesOf(plan).orig || (plan.semester === Classes.semester && lockedPlan(plan) ? plan.saved.got : null);
+const pickIndex = (code, no) => {
+  const course = Classes.get(code);
+  return course && course.idx.some((x) => x.no === no) ? { ...choicesOf(onlyIndex(course, no))[0], nos: [no] } : null;
+};
+// The same plan as { code: choice }. Indexes NTU no longer has are left out.
+const plannedChoices = (plan) => Object.fromEntries(Object.entries(plannedGot(plan) || {}).map(([code, no]) => [code, pickIndex(code, no)]).filter(([, x]) => x));
+const aimsAtPlan = (plan) => movesOf(plan).aim === 'plan' && Object.keys(plannedChoices(plan)).length > 0;
+const sameTimes = (a, b) => Boolean(a && b) && hoursOff(a, b, []) === 0;
+
+// Courses to add: the ones the student typed, and the planned ones they didn't get
+function addsOf(plan) {
+  const m = movesOf(plan),
+    missing = aimsAtPlan(plan) && Object.keys(m.now).length ? Object.keys(plannedChoices(plan)).filter((c) => !(c in m.now) && !m.skip.includes(c) && !SWAP_ONLY.test(c)) : [];
+  return [...new Set([...m.add, ...missing])].filter((c) => !(c in m.now));
+}
+const leaveOut = (codes) => wantMoves((x) => ({ add: x.add.filter((c) => !codes.includes(c)), skip: [...new Set([...x.skip, ...codes])] }));
+
 // ---- Working it out ----
 
 // Only the days and times, so an index that just uses other weeks counts as the same
@@ -55,7 +76,7 @@ function moveCourses(plan) {
     if (!stay && all.length && !others.length) blockedOut.push(code);
     return { code, now, others, stay, drop: how === 'drop', swap: SWAP_ONLY.test(code) };
   });
-  for (const code of m.add) {
+  for (const code of addsOf(plan)) {
     const course = Classes.get(code);
     if (!course || m.now[code] || !course.idx.length) continue;
     const all = choicesOf(course, plan.full[code] || []),
@@ -85,16 +106,17 @@ function wayTo(courses, goal) {
 // Each one is { text, plan }, where plan holds what to save when the student picks it.
 function* findFixes(plan) {
   const m = movesOf(plan),
+    adds = addsOf(plan),
     tries = [];
   const moves = (change) => ({ moves: { ...m, goal: null, ...change } });
   const release = (code) => moves({ how: { ...m.how, [code]: SWAP_ONLY.test(code) ? 'any' : '' } }),
-    leave = (codes, from = m) => ({ add: from.add.filter((c) => !codes.includes(c)), how: { ...from.how, ...Object.fromEntries(codes.filter((c) => c in m.now).map((c) => [c, 'drop'])) } });
+    leave = (codes, from = m) => ({ add: from.add.filter((c) => !codes.includes(c)), skip: [...from.skip, ...codes], how: { ...from.how, ...Object.fromEntries(codes.filter((c) => c in m.now).map((c) => [c, 'drop'])) } });
   const kept = Object.keys(m.now).filter((c) => (m.how[c] || (SWAP_ONLY.test(c) ? 'keep' : '')) === 'keep' && (Classes.get(c) || { idx: [] }).idx.length > 1);
   for (const c of kept) tries.push({ text: `Let ${c} ${SWAP_ONLY.test(c) ? 'swap' : 'move'}`, plan: release(c) });
-  for (const c of [...Object.keys(m.now), ...m.add]) if ((plan.full[c] || []).length) tries.push({ text: `Use the full indexes of ${c} again`, plan: { ...moves({}), full: { ...plan.full, [c]: [] } } });
+  for (const c of [...Object.keys(m.now), ...adds]) if ((plan.full[c] || []).length) tries.push({ text: `Use the full indexes of ${c} again`, plan: { ...moves({}), full: { ...plan.full, [c]: [] } } });
   if (plan.blocked.length) tries.push({ text: 'Stop keeping times free', plan: { ...moves({}), blocked: [] } });
-  const canLeave = [...m.add, ...Object.keys(m.now).filter((c) => !SWAP_ONLY.test(c) && m.how[c] !== 'drop')],
-    words = (c) => (m.add.includes(c) ? 'Leave out ' : 'Drop ') + c;
+  const canLeave = [...adds, ...Object.keys(m.now).filter((c) => !SWAP_ONLY.test(c) && m.how[c] !== 'drop')],
+    words = (c) => (adds.includes(c) ? 'Leave out ' : 'Drop ') + c;
   for (const c of canLeave) tries.push({ text: words(c), plan: moves(leave([c])) });
   const works = function* (list, most = 6) {
     const good = [];
@@ -108,20 +130,21 @@ function* findFixes(plan) {
   const one = yield* works(tries),
     inPairs = (codes) => codes.flatMap((a, i) => codes.slice(i + 1).map((b) => ({ text: words(a).slice(0, -a.length) === words(b).slice(0, -b.length) ? `${words(a)} and ${b}` : `${words(a)} and ${words(b).toLowerCase().replace(b.toLowerCase(), b)}`, plan: moves(leave([a, b])) })));
   // If the only ways are to give up a new course, also look for a way to keep it
-  if (one.length && one.every((t) => t.text.startsWith('Leave out'))) return [...one, ...(yield* works(inPairs(canLeave.filter((c) => !m.add.includes(c))), 2))];
+  if (one.length && one.every((t) => t.text.startsWith('Leave out'))) return [...one, ...(yield* works(inPairs(canLeave.filter((c) => !adds.includes(c))), 2))];
   return one.length ? one : yield* works(inPairs(canLeave));
 }
 
 function useChanges(plan) {
   const m = movesOf(plan),
     [answer, setAnswer] = useState({ busy: true });
-  const key = JSON.stringify([m.now, m.how, m.add, m.goal, plan.full, plan.blocked, plan.skipOneOffs, plan.mode, Classes.state]);
+  const toPlan = aimsAtPlan(plan);
+  const key = JSON.stringify([m.now, m.how, addsOf(plan), m.goal, toPlan && plannedGot(plan), plan.full, plan.blocked, plan.skipOneOffs, plan.mode, Classes.state]);
   useEffect(() => {
     if (Classes.state !== 'ready') return;
     let wanted = true;
     const { courses, missing, blockedOut } = moveCourses(plan);
     setAnswer((a) => ({ ...a, busy: true }));
-    runSmoothly(findChanges(courses, plan.mode), () => wanted).then((ways) => {
+    runSmoothly(toPlan ? findClosest(courses, plannedChoices(plan), plan.mode) : findChanges(courses, plan.mode), () => wanted).then((ways) => {
       if (!ways) return;
       const picked = m.goal && wayTo(courses, m.goal);
       const way = picked || ways[0] || null,
@@ -147,7 +170,7 @@ function NowBox({ plan }) {
   const take = (got) => {
     const now = movesOf(Store.state.plan),
       earlier = Object.keys(now.now).some((c) => !(c in got)) ? now.now : null;
-    if (Object.keys(got).length) setMoves({ ...blankMoves(), now: got, add: now.add.filter((c) => !(c in got)) });
+    if (Object.keys(got).length) setMoves({ ...blankMoves(), aim: now.aim, orig: now.orig, now: got, add: now.add.filter((c) => !(c in got)) });
     return earlier;
   };
   const readFile = async (file) => {
@@ -249,12 +272,14 @@ function NowList({ plan, state }) {
     const index = course.idx.find((x) => x.no === no),
       swap = SWAP_ONLY.test(code),
       one = course.idx.length < 2,
-      how = m.how[code] || (swap ? 'keep' : '');
+      how = m.how[code] || (swap ? 'keep' : ''),
+      planned = aimsAtPlan(plan) ? plannedChoices(plan)[code] : null,
+      mine = index && pickIndex(code, no);
     const options = swap
       ? [['keep', 'Keep this index'], ['any', 'Swap if needed'], ['move', 'Swap to another index']]
       : one
         ? [['', 'Keep this index'], ['drop', 'Drop this course']]
-        : [['', 'Move if needed'], ['keep', 'Keep this index'], ['move', 'Move to another index'], ['drop', 'Drop this course']];
+        : [['', planned && !sameTimes(planned, mine) ? 'Match my plan' : 'Move if needed'], ['keep', 'Keep this index'], ['move', 'Move to another index'], ['drop', 'Drop this course']];
     const moving = how === 'move' || how.startsWith('to:');
     return html`<div class=${'crs mov' + (how === 'drop' ? ' dropd' : '')} key=${code}>
       <div class="crt">
@@ -285,6 +310,13 @@ function NowList({ plan, state }) {
         </select>
       </label>`}
       ${index ? html`<small>${timesText(index.slots)}</small>` : html`<small class="no-go">Choose your index to go on</small>`}
+      ${aimsAtPlan(plan) &&
+      index &&
+      (sameTimes(planned, mine)
+        ? html`<small class="asp"><${Icon} name="check" size=${15} />As planned</small>`
+        : planned
+          ? html`<small class="off1">You planned ${planned.nos[0]}: ${timesText(planned.slots)}</small>`
+          : html`<small class="off1">Not in your plan</small>`)}
       <${FullNote} ...${{ plan, code }} />
       ${swap && html`<small>NTU places you in this course. You can only swap it with another student.</small>`}
     </div>`;
@@ -293,8 +325,9 @@ function NowList({ plan, state }) {
 
 function AddList({ plan, state }) {
   const m = movesOf(plan),
-    codes = [...Object.keys(m.now), ...m.add];
-  return m.add.map((code, i) => {
+    adds = addsOf(plan),
+    codes = [...Object.keys(m.now), ...adds];
+  return adds.map((code, i) => {
     const course = Classes.get(code);
     if (!course) return null;
     const check = canTake(course, state, codes);
@@ -302,11 +335,12 @@ function AddList({ plan, state }) {
       <div class="crt">
         <h4><${Swatch} color=${category(courseType(course, state).cat).color} />${code}</h4>
         <span>${course.au} AU</span>
-        <button type="button" class="rm" aria-label=${'Remove ' + code} onClick=${() => wantMoves((x) => ({ add: x.add.filter((c) => c !== code) }))}><${Icon} name="cross" /></button>
+        <button type="button" class="rm" aria-label=${'Remove ' + code} onClick=${() => leaveOut([code])}><${Icon} name="cross" /></button>
       </div>
       <p>${course.name}</p>
-      ${m.add.length > 1 &&
-      html`<small>Choice ${i + 1} on your waitlist.${' '}${i > 0 && html`<button type="button" class="u" aria-label=${`Move ${code} up`} onClick=${() => setMoves((x) => ({ add: x.add.map((c, n) => (n === i - 1 ? x.add[i] : n === i ? x.add[i - 1] : c)) }))}>Move up</button>`}</small>`}
+      ${!m.add.includes(code) && html`<small class="off1">In your plan, but you didn't get it</small>`}
+      ${adds.length > 1 &&
+      html`<small>Choice ${i + 1} on your waitlist.${' '}${i > 0 && html`<button type="button" class="u" aria-label=${`Move ${code} up`} onClick=${() => setMoves({ add: adds.map((c, n) => (n === i - 1 ? adds[i] : n === i ? adds[i - 1] : c)) })}>Move up</button>`}</small>`}
       <${FullNote} ...${{ plan, code }} />
       ${!course.idx.length && html`<small>No class times, so it fits any timetable</small>`}
       ${SWAP_ONLY.test(code) && html`<small class="no-go"><${Icon} name="alert" size="16" />NTU places students in this course, so you can't add it yourself</small>`}
@@ -332,6 +366,7 @@ function finish(step, way) {
       goal: way.week ? way.week.got : {},
       now: to ? { ...m.now, [step.code]: to } : without(m.now, step.code),
       how: without(m.how, step.code),
+      skip: step.type === 'drop' && !step.risk ? [...m.skip, step.code] : m.skip, // so a planned course they dropped doesn't come back
       add: step.risk ? [step.code, ...m.add] : m.add.filter((c) => c !== step.code),
       done: [...m.done, { type: step.type, code: step.code, from, to, how: m.how[step.code] || '' }],
     };
@@ -343,6 +378,7 @@ function undo() {
     return {
       now: last.from ? { ...m.now, [last.code]: last.from } : without(m.now, last.code),
       how: last.how ? { ...m.how, [last.code]: last.how } : without(m.how, last.code),
+      skip: m.skip.filter((c) => c !== last.code),
       add: last.type === 'add' ? [...m.add, last.code] : m.add.filter((c) => c !== last.code),
       done: m.done.slice(0, -1),
     };
@@ -390,16 +426,84 @@ function Step({ step, n, steps, rank, ready, onDone, onFull }) {
   </li>`;
 }
 
+const planText = (n, done, like, all, extra) =>
+  n
+    ? `${n === 1 ? 'change gets' : 'changes get'} you ${like === all ? 'back to your plan' + (extra.length ? `, plus ${joinWords(extra)}` : '') : `as close as possible: ${like} of ${all} courses as planned`}`
+    : like === all
+      ? `changes ${done ? 'left. You are back on your plan' : 'needed. You got the timetable you planned'}`
+      : `changes ${done ? 'left' : 'to make'}. This is as close as you can get: ${like} of ${all} courses as planned`;
+
+// What the student wants from this page
+function Aim({ plan, hasPlan }) {
+  if (!hasPlan) return null;
+  const { aim } = movesOf(plan),
+    button = (id, text) => html`<button type="button" aria-pressed=${String(aim === id)} onClick=${() => wantMoves(() => ({ aim: id }))}>${text}</button>`;
+  return html`<div class="aim" role="group" aria-label="What do you want to do?">${button('plan', 'Back to my plan')}${button('own', 'My own changes')}</div>`;
+}
+
+// Two small timetables side by side: what was planned, and what they have or will have. Classes that differ stand out.
+function CompareWeek({ title, slots, others, frame, lost }) {
+  const match = (s) => others.some((o) => o.code === s.code && o.kind === s.kind && o.d === s.d && o.s === s.s && o.e === s.e && o.w === s.w);
+  const usual = slots.filter((s) => weeksIn(s.w) >= 3);
+  return html`<figure>
+    <figcaption>${title}</figcaption>
+    <div class="days" style=${dayGrid(frame)} aria-hidden="true">${DAY_SHORT.slice(0, frame.days).map((d) => html`<span>${d}</span>`)}</div>
+    <div class="cwr">
+    <div class="chr" aria-hidden="true">${Array.from({ length: rowsIn(frame) }, (_, i) => html`<span>${clock(frame.from + i * 60)}</span>`)}</div>
+    <div class="cw" style=${{ ...columnLines(frame), '--rows': rowsIn(frame) }}>
+      ${withLanes(usual).map(({ slot: s, lane, lanes }) => {
+        const same = match(s);
+        return html`<span class=${'s ' + (same ? 'eq' : lost ? 'was' : 'new') + (lanes > 1 ? ' half' : '')} style=${place(s, frame, lane, lanes)} title=${`${s.code} ${slotText(s)}${same ? '' : lost ? '. Planned, but not in this week' : '. Not what you planned'}`}><b>${s.code}</b></span>`;
+      })}
+    </div>
+    </div>
+  </figure>`;
+}
+function Compare({ planned, now, after, swaps, extra }) {
+  const [show, setShow] = useState('now');
+  const plan = measure(Object.values(planned)),
+    which = after && (show === 'after' || !now) ? after : now || after;
+  if (!which) return null;
+  const frame = frameOf([plan, now, after].filter(Boolean).flatMap((w) => w.slots).filter((s) => weeksIn(s.w) >= 3)),
+    tab = (id, text) => html`<button type="button" aria-pressed=${String(which === (id === 'after' ? after : now))} onClick=${() => setShow(id)}>${text}</button>`;
+  return html`<section class="cmp" aria-labelledby="h-cmp">
+    <div class="cmh">
+      <h2 id="h-cmp">How it compares with your plan</h2>
+      ${now && after && html`<div class="aim sm" role="group" aria-label="Compare your plan with">${tab('now', 'What you got')}${tab('after', 'After the changes')}</div>`}
+    </div>
+    <div class="cm2">
+      <${CompareWeek} title="What you planned" slots=${plan.slots} others=${which.slots} frame=${frame} lost />
+      <${CompareWeek} title=${which === after ? 'After the changes' : 'What you got'} slots=${which.slots} others=${plan.slots} frame=${frame} />
+    </div>
+    <ul class="ckey">
+      <li><i class="eq"></i>Same as planned</li>
+      <li><i class="was"></i>Planned, but missing</li>
+      <li><i class="new"></i>Not what you planned</li>
+    </ul>
+    ${extra.map((c) => html`<p class="swp">${c} wasn't in your plan. <button type="button" class="u" onClick=${() => wantMoves((x) => ({ how: { ...x.how, [c]: 'drop' } }))}>Drop it</button></p>`)}
+    ${swaps.map((c) => html`<p class="swp">You planned ${c} ${planned[c].nos[0]}. You can only get it by swapping with another student. <button type="button" class="u" onClick=${() => wantMoves((x) => ({ how: { ...x.how, [c]: 'to:' + planned[c].nos[0] } }))}>Add this swap to my steps</button></p>`)}
+  </section>`;
+}
+
 function Changes({ plan, state, answer }) {
   const m = movesOf(plan),
     { way, ways, why, courses } = answer;
   const top = useRef();
   if (answer.missing && answer.missing.length)
     return html`<div class="res none"><h2>Choose your index for ${joinWords(answer.missing)}</h2><p class="t2">You can see your index number in STARS, under Check/Print Courses Registered.</p></div>`;
+  const adds = addsOf(plan),
+    toPlan = aimsAtPlan(plan),
+    planned = plannedChoices(plan),
+    hasPlan = Object.keys(planned).length > 0;
   if (!Object.keys(m.now).length && !m.add.length)
     return html`<div class="res none">
-      <h2>Your changes show up here</h2>
-      <p class="t2">Add the indexes you have now, then say what you want to change. You get the fewest changes that work, in an order that keeps your places.</p>
+      <h2>${hasPlan ? 'Get back to the timetable you planned' : 'Your changes show up here'}</h2>
+      <p class="t2">
+        ${hasPlan
+          ? 'Add the indexes STARS gave you. This page compares them with the plan you locked in, and finds the changes that bring you closest to it.'
+          : 'Add the indexes you have now, then say what you want to change. You get the fewest changes that work, in an order that keeps your places.'}
+      </p>
+      ${!hasPlan && html`<p class="t2">Did you plan a timetable before registration? <a class="u" href="#/planner">Make it in Plan</a> and lock it in, and this page will show how to get back to it.</p>`}
     </div>`;
   if (!courses || (answer.busy && !courses.length)) return html`<div class="res"><p class="t2" role="status">Working out your changes</p></div>`;
 
@@ -407,6 +511,7 @@ function Changes({ plan, state, answer }) {
     const count = Object.keys(m.now).length,
       total = round1(Object.keys(m.now).reduce((sum, c) => sum + Classes.get(c).au, 0));
     return html`<div class=${'res' + (answer.busy ? ' wait' : '')}>
+      <${Aim} plan=${plan} hasPlan=${hasPlan} />
       <section class="fixes">
         <h2>These courses don't fit together yet</h2>
         ${why && html`<p>${why.text}</p>`}
@@ -437,29 +542,40 @@ function Changes({ plan, state, answer }) {
   const held = courses.filter((c) => c.now).map((c) => c.now),
     canDo = (step, i) => !i || (step.to ? fitsWith(step.to, held) : steps.slice(0, i).every((s) => s.type === 'drop'));
   const finished = !n && m.done.length > 0;
+  // How many courses are at the times they were planned for
+  const likePlan = (w) => Object.keys(planned).filter((c) => w && w.got[c] && sameTimes(pickIndex(c, w.got[c]), planned[c])).length,
+    like = likePlan(week),
+    codes = Object.keys(planned),
+    nowWeek = held.length ? measure(held) : null,
+    extra = after.filter((c) => !planned[c]),
+    swaps = codes.filter((c) => SWAP_ONLY.test(c) && m.now[c] && !m.how[c] && !sameTimes(pickIndex(c, m.now[c]), planned[c]));
   const full = (step) =>
     Store.setPlan((p) => ({
       moves: { ...movesOf(p), goal: null },
       full: { ...p.full, [step.code]: [...(p.full[step.code] || []), step.to.nos[0]] },
     }));
   const save = () => {
+    const was = plannedGot(plan);
     const list = after.map((c) => Classes.get(c)).map((c) => ({ ...c, cat: courseType(c, state).cat, on: true }));
     Store.setPlan({ semester: Classes.semester, sample: false, courses: list, keep: {} });
     saveWeek(0, week.got);
+    if (was) setMoves({ orig: was }); // keep comparing with the plan from before
   };
   const saved = week && plan.saved && samePicks(plan.saved.got, week.got) && plan.courses.length === after.length;
 
   return html`<div class=${'res' + (answer.busy ? ' wait' : '')} aria-busy=${String(Boolean(answer.busy))} ref=${top}>
-    <${ExamWarnings} plan=${{ semester: Classes.semester }} codes=${after} onLeave=${(c) => (m.add.includes(c) ? wantMoves((x) => ({ add: x.add.filter((o) => o !== c) })) : wantMoves((x) => ({ how: { ...x.how, [c]: 'drop' } })))} />
+    <${ExamWarnings} plan=${{ semester: Classes.semester }} codes=${after} onLeave=${(c) => (adds.includes(c) ? leaveOut([c]) : wantMoves((x) => ({ how: { ...x.how, [c]: 'drop' } })))} />
+    <${Aim} plan=${plan} hasPlan=${hasPlan} />
     <p class="cnt" aria-live="polite">
       <strong>${n}</strong>
-      <span>${finished ? 'changes left. You have made them all' : !n ? (Object.keys(m.how).length || m.add.length ? 'changes needed. Your timetable already works' : 'changes so far. Choose what to move, drop or add') : n === 1 ? 'change gets you there' : 'changes get you there'}</span>
+      <span>${toPlan ? planText(n, m.done.length, like, codes.length, extra) : finished ? 'changes left. You have made them all' : !n ? (Object.keys(m.how).length || m.add.length ? 'changes needed. Your timetable already works' : 'changes so far. Choose what to move, drop or add') : n === 1 ? 'change gets you there' : 'changes get you there'}</span>
     </p>
+    ${hasPlan && html`<${Compare} ...${{ planned, now: nowWeek, after: n ? week : null, swaps, extra: toPlan ? extra.filter((c) => c in m.now && !SWAP_ONLY.test(c)) : [] }} />`}
     ${way.risky && html`<p class="warn">There's no order that keeps all your places. Ask your school before you drop anything.</p>`}
     ${n > 0 &&
     html`<section class="stps" aria-label="Your steps, in order">
       <ol>
-        ${steps.map((step, i) => html`<${Step} key=${step.type + step.code + (step.to ? step.to.nos[0] : '')} ...${{ step, steps }} n=${i + 1} rank=${m.add.length > 1 ? m.add.indexOf(step.code) + 1 : 0} ready=${canDo(step, i)} onDone=${() => finish(step, way)} onFull=${() => full(step)} />`)}
+        ${steps.map((step, i) => html`<${Step} key=${step.type + step.code + (step.to ? step.to.nos[0] : '')} ...${{ step, steps }} n=${i + 1} rank=${adds.length > 1 ? adds.indexOf(step.code) + 1 : 0} ready=${canDo(step, i)} onDone=${() => finish(step, way)} onFull=${() => full(step)} />`)}
       </ol>
       ${au(after) > before && html`<p class="t2 sm">You go from ${before} AU to ${au(after)} AU. Check your maximum in STARS.</p>`}
       <p class="t2 sm">Places can go at any time. NTUMods shows what's left, and STARS has the final say.</p>
@@ -477,7 +593,7 @@ function Changes({ plan, state, answer }) {
         <p>${offText(week)}. ${hoursText(week)}.</p>
         <${IndexList} picks=${after.map((c) => [c, week.got[c]])} />
         <${StarsLink} look="wh" />
-        <button type="button" class="b ol" aria-disabled=${String(Boolean(saved))} onClick=${() => !saved && save()}>${saved ? 'Saved as Plan 1' : 'Save as Plan 1'}</button>
+        <button type="button" class="b ol" aria-disabled=${String(Boolean(saved))} onClick=${() => !saved && save()}>${saved ? 'Locked in as your plan' : 'Lock in as my plan'}</button>
       </div>
       <${SavedWeek} ...${{ week, colors, plan }} fixed />
     </section>`}
@@ -485,7 +601,7 @@ function Changes({ plan, state, answer }) {
     ${counts.map((count) => html`<section class="grp" key=${count}>
       <div class="gh">
         <h3>${count ? plural(count, 'change') : 'No changes'}</h3>
-        ${count > n && html`<span class="t2">for a better week</span>`}
+        ${toPlan ? html`<span class="t2">${likePlan(other.find((w) => w.steps.length === count).week)} of ${codes.length} courses as planned</span>` : count > n && html`<span class="t2">for a better week</span>`}
       </div>
       <div class="cards">
         ${other.filter((w) => w.steps.length === count).slice(0, 6).map((w) => html`<${WeekCard} key=${w.week.id} week=${w.week} ...${{ colors, frame }} vary=${w.steps.filter((s) => s.to).map((s) => s.code)} blocked=${plan.blocked} onOpen=${() => (setMoves({ goal: w.week.got }), top.current.scrollIntoView({ behavior: 'smooth' }))} />`)}
@@ -502,7 +618,7 @@ function AddDrop({ state }) {
   // Starts this page again, including indexes marked as full for these courses
   const clear = () =>
     Store.setPlan((p) => {
-      const here = new Set([...Object.keys(m.now), ...m.add, ...m.done.map((d) => d.code)]);
+      const here = new Set([...Object.keys(m.now), ...addsOf(plan), ...m.done.map((d) => d.code)]);
       return { moves: blankMoves(), full: Object.fromEntries(Object.entries(p.full).filter(([code]) => !here.has(code))) };
     });
   const have = Object.keys(m.now),
@@ -523,8 +639,8 @@ function AddDrop({ state }) {
         <${CourseBox}
           state=${state}
           where="on this page"
-          has=${(code) => m.add.includes(code) || code in m.now}
-          onAdd=${(codes) => wantMoves((x) => ({ add: [...x.add, ...codes] }))}
+          has=${(code) => addsOf(plan).includes(code) || code in m.now}
+          onAdd=${(codes) => wantMoves((x) => ({ add: [...x.add, ...codes], skip: x.skip.filter((c) => !codes.includes(c)) }))}
         />
         <${AddList} ...${{ plan, state }} />
       </section>
