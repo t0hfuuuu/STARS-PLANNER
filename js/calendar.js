@@ -57,6 +57,26 @@ function todayAtNTU(day = today()) {
   return week === day ? `${name} today. ${now}` : `${now}. ${name} on ${dayText(week)}`;
 }
 
+// Add/drop opens on the last working day before classes start and closes on the Friday of Week 2.
+// NTU's schools list these dates for each semester, and they have followed this since 2024.
+function addDrop(id, day = today()) {
+  const t = datesOf(id);
+  if (!t) return null;
+  let open = t.start - 1;
+  while (/^(Sat|Sun)/.test(dayText(open)) || CALENDAR.holidays[iso(open)]) open--;
+  const close = t.start + 11,
+    left = close - day + 1;
+  const text =
+    day < open
+      ? `Add/drop opens ${dayText(open)}`
+      : day > close
+        ? 'Add/drop is over'
+        : left === 1
+          ? 'Last day of add/drop'
+          : `Add/drop, ${left} days left`;
+  return { open, close, text, over: day > close, near: day >= open - 14 && day <= close };
+}
+
 // Every semester from the student's first one until now
 function termsFor(about, day = today()) {
   const last = currentTerm(day),
@@ -106,4 +126,4 @@ function passFinished(state, day = today()) {
   return change;
 }
 
-if (typeof module !== 'undefined') module.exports = { currentTerm, termStatus, termText };
+if (typeof module !== 'undefined') module.exports = { addDrop, currentTerm, termStatus, termText };
