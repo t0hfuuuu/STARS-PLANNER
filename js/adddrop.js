@@ -190,6 +190,16 @@ const timesText = (slots) => {
   return (own.length ? own : slots).map((s) => `${KIND_NAMES[s.kind] || 'Class'} ${DAY_SHORT[s.d]} ${clock(s.s)}${weeksIn(s.w) < 9 ? `, ${weeksText(s.w)}` : ''}`).join('. ');
 };
 
+// Indexes the student marked as full, with a way to use them again
+function FullNote({ plan, code }) {
+  const full = plan.full[code] || [];
+  if (!full.length) return null;
+  return html`<small>
+    Skipping ${joinWords(full)}, marked as full.${' '}
+    <button type="button" class="u" onClick=${() => Store.setPlan((p) => ({ moves: { ...movesOf(p), goal: null }, full: { ...p.full, [code]: [] } }))}>Use ${full.length > 1 ? 'them' : 'it'} again</button>
+  </small>`;
+}
+
 function NowList({ plan, state }) {
   const m = movesOf(plan);
   return Object.entries(m.now).map(([code, no]) => {
@@ -234,6 +244,7 @@ function NowList({ plan, state }) {
         </select>
       </label>`}
       ${index ? html`<small>${timesText(index.slots)}</small>` : html`<small class="no-go">Choose your index to go on</small>`}
+      <${FullNote} ...${{ plan, code }} />
       ${swap && html`<small>NTU places you in this course. You can only swap it with another student.</small>`}
     </div>`;
   });
@@ -255,6 +266,7 @@ function AddList({ plan, state }) {
       <p>${course.name}</p>
       ${m.add.length > 1 &&
       html`<small>Choice ${i + 1} on your waitlist.${' '}${i > 0 && html`<button type="button" class="u" aria-label=${`Move ${code} up`} onClick=${() => setMoves((x) => ({ add: x.add.map((c, n) => (n === i - 1 ? x.add[i] : n === i ? x.add[i - 1] : c)) }))}>Move up</button>`}</small>`}
+      <${FullNote} ...${{ plan, code }} />
       ${!course.idx.length && html`<small>No class times, so it fits any timetable</small>`}
       ${SWAP_ONLY.test(code) && html`<small class="no-go"><${Icon} name="alert" size="16" />NTU places students in this course, so you can't add it yourself</small>`}
       ${check.why && html`<small class=${check.ok ? '' : 'no-go'}>${!check.ok && html`<${Icon} name="alert" size="16" />`}${check.why}</small>`}
@@ -438,6 +450,12 @@ function AddDrop({ state }) {
     m = movesOf(plan),
     answer = useChanges(plan);
   if (Classes.state !== 'ready') return html`<p class="t2" role="status">${Classes.state === 'failed' ? '' : "Opening NTU's class list"}</p>`;
+  // Starts this page again, including indexes marked as full for these courses
+  const clear = () =>
+    Store.setPlan((p) => {
+      const here = new Set([...Object.keys(m.now), ...m.add, ...m.done.map((d) => d.code)]);
+      return { moves: blankMoves(), full: Object.fromEntries(Object.entries(p.full).filter(([code]) => !here.has(code))) };
+    });
   const have = Object.keys(m.now),
     au = round1(have.reduce((sum, c) => sum + ((Classes.get(c) || {}).au || 0), 0));
   return html`<div class="g2 ad">
@@ -449,7 +467,7 @@ function AddDrop({ state }) {
         </div>
         <${NowBox} plan=${plan} />
         <${NowList} ...${{ plan, state }} />
-        ${have.length > 0 && html`<button type="button" class="u clr" onClick=${() => setMoves(blankMoves())}>Clear all</button>`}
+        ${have.length > 0 && html`<button type="button" class="u clr" onClick=${clear}>Clear all</button>`}
       </section>
       <section class="mine">
         <div class="hd"><h2>Courses to add</h2></div>
