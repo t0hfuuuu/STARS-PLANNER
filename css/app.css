@@ -6483,6 +6483,29 @@ kbd {
 .p-planner .wkb .tp {
   padding: 16px 0 0;
 }
+/* narrow columns beside the red panel: taller rows, so a one-hour class still shows its time */
+@media (min-width: 1001px) and (max-width: 1199px) {
+  .tt {
+    --hour: 84px;
+  }
+  .p-planner .tt .k {
+    padding: 5px 7px;
+  }
+  .p-planner .tt .k.slim {
+    align-items: flex-start;
+    padding: 8px 0 2px;
+  }
+  .p-planner .tt .k.slim .r {
+    flex-flow: row nowrap;
+    gap: 8px;
+    margin: 0 auto;
+    white-space: nowrap;
+    writing-mode: vertical-rl;
+  }
+  .p-planner .tt .k.slim small {
+    display: none;
+  }
+}
 @media (max-width: 900px) {
   .tt {
     --side: 50px;
