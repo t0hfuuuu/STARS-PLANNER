@@ -6,7 +6,7 @@ const thisIntake = () => {
   const now = new Date();
   return now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
 };
-const intakeText = (year) => 'AY' + year + '-' + String((year + 1) % 100).padStart(2, '0');
+const intakeText = yearText;
 
 function About() {
   const state = useStore(),
@@ -150,16 +150,14 @@ function useAuditReader() {
 function saveCourses(found) {
   Store.set((s) => {
     // If the type couldn't be read, NTU's list for the degree beats a guess from the code.
-    const plain = ({ code, name, au, cat, read }) => ({ code, name, au, cat: (!read && settledType(code, s)) || cat });
+    const plain = ({ code, name, au, cat, read, term }) => ({ code, name, au, cat: (!read && settledType(code, s)) || cat, term: isTerm(term) ? term : '' });
     const codes = new Set(found.map((c) => c.code)),
-      latest = found.filter((c) => c.latest),
-      older = found.filter((c) => !c.latest);
-    // With only one semester on the list we can't tell which it is, so keep it as "taken".
-    const hasNow = latest.length && older.length;
-    return {
-      taken: [...s.taken.filter((c) => !codes.has(c.code)), ...(hasNow ? older : found).map(plain)],
-      now: [...s.now.filter((c) => !codes.has(c.code)), ...(hasNow ? latest : []).map(plain)],
-    };
+      current = (c) => isTerm(c.term) && c.term >= currentTerm(); // the list says which semester each course was in
+    return sortTerms({
+      ...s,
+      taken: [...s.taken.filter((c) => !codes.has(c.code)), ...found.filter((c) => !current(c)).map(plain)],
+      now: [...s.now.filter((c) => !codes.has(c.code)), ...found.filter(current).map(plain)],
+    });
   });
 }
 
@@ -309,15 +307,44 @@ function Audit() {
   </div>`;
 }
 
+// A semester is over. The student says whether they passed its courses, because the site can't see results.
+function FinishedNotice({ edit }) {
+  const state = useStore(),
+    over = finishedCourses(state);
+  if (!over.length) return null;
+  const terms = [...new Set(over.map((c) => c.term))].map(termText);
+  return html`<div class="notice bk">
+    <span>${joinWords(terms)} ${terms.length > 1 ? 'are' : 'is'} over. Did you pass ${over.length === 1 ? over[0].code : 'all ' + over.length + ' courses'}? ${edit ? 'Yes moves them to Taken.' : "Remove any you didn't pass, then press Yes."}</span>
+    <div class="lk">
+      <button type="button" class="b" onClick=${() => Store.set((s) => passFinished(s))}>Yes, I passed</button>
+      ${edit && html`<a class="b" href="#/courses">No, let me change them</a>`}
+    </div>
+  </div>`;
+}
+
+const inTerms = (list) => [...new Set(list.map((c) => c.term || ''))].sort().map((term) => [term, list.filter((c) => (c.term || '') === term)]);
+const SemesterSelect = ({ about, value, onChange, ...rest }) => html`<select ...${rest} value=${value} onChange=${(e) => onChange(e.target.value)}>
+  ${!value && html`<option value="">Choose a semester</option>`}
+  ${termsFor(about).reverse().map((id) => html`<option value=${id}>${yearAndTerm(about, id)} (${yearText(id.slice(0, 4))})</option>`)}
+</select>`;
+
 // The type is plain text once NTU has settled it. Only unclear ones can be changed.
 function CourseList({ title, note, list, field }) {
   const state = useStore();
+  const setTerm = (code, term) => Store.set((s) => ({ [field]: s[field].map((x) => (x.code === code ? { ...x, term } : x)) }));
   const setType = (code, cat) => Store.set((s) => ({ [field]: s[field].map((x) => (x.code === code ? { ...x, cat } : x)) }));
   return html`<section aria-label=${title}>
     <div class="hd"><h2>${title}</h2><span class="t2">${plural(list.length, 'course')}, ${round1(sumAU(list))} AU</span></div>
     <p class="t2 sm">${note}</p>
+    ${inTerms(list).map(([term, courses]) => html`<div class="sem" key=${term}>
+    <div class="hd">
+      <h3>${term ? yearAndTerm(state.about, term) : 'Semester not set'}</h3>
+      <span class="t2 sm">${term ? `${yearText(term.slice(0, 4))}${termStatus(term) === 'Finished' ? '' : '. ' + termStatus(term)}` : ''}</span>
+      ${courses.length < list.length && html`<span class="t2 sm au">${round1(sumAU(courses))} AU</span>`}
+    </div>
+    ${!term && html`<p class="t2 sm">Send your course list again and we'll sort these, or choose the semester for each one.</p>`}
     <ul>
-      ${list.map(
+      ${courses.map(
         (c) => {
           const settled = settledType(c.code, state);
           return html`<li key=${c.code}>
@@ -325,6 +352,7 @@ function CourseList({ title, note, list, field }) {
           <div>
             <b>${c.code}</b>${settled && html`<span class="kind">${category(c.cat).name}</span>`}
             <small>${c.name}</small>
+            ${!term && html`<${SemesterSelect} class="tiny" about=${state.about} aria-label=${'Semester of ' + c.code} value="" onChange=${(id) => setTerm(c.code, id)} />`}
             ${!settled && html`<${CategorySelect} class="tiny" aria-label=${'Type of ' + c.code} value=${c.cat} onChange=${(cat) => setType(c.code, cat)} />`}
             ${settled &&
             settled !== c.cat &&
@@ -337,8 +365,9 @@ function CourseList({ title, note, list, field }) {
         </li>`;
         },
       )}
-      ${!list.length && html`<li class="none"><span></span><span class="t2">None yet</span></li>`}
     </ul>
+    </div>`)}
+    ${!list.length && html`<ul><li class="none"><span></span><span class="t2">None yet</span></li></ul>`}
   </section>`;
 }
 
@@ -346,6 +375,7 @@ function Courses() {
   const state = useStore(),
     { status, readText, readFile } = useAuditReader();
   const [query, setQuery] = useState(''),
+    [semester, setSemester] = useState(currentTerm()),
     [extra, setExtra] = useState({ au: '3', cat: 'core' }),
     [byCourse, setByCourse] = useState({ name: '', cat: 'core', au: '' }),
     [byAU, setByAU] = useState({ cat: 'bde', au: '' });
@@ -355,14 +385,14 @@ function Courses() {
   if (q) Classes.search(q, 6).forEach((c) => all.has(c.code) || all.set(c.code, { ...c, cat: courseType(c, state).cat }));
   const hits = q ? [...all.values()].filter((c) => (c.code + ' ' + c.name).toLowerCase().includes(q)).slice(0, 4) : [];
   const has = (code) => [...state.taken, ...state.now].some((c) => c.code === code);
-  const add = (field, c) => {
-    Store.set((s) => ({ [field]: [...s[field], c] }));
+  const add = (c) => {
+    const field = semester < currentTerm() ? 'taken' : 'now';
+    Store.set((s) => ({ [field]: [...s[field], { ...c, term: semester }] }));
     setQuery('');
   };
   const typedCode = q.toUpperCase().match(/^([A-Z]{2}\d{4}[A-Z]?)\b\s*(.*)$/);
   const buttons = (c) => html`<span class="ok">
-    <button type="button" class="u" onClick=${() => add('taken', c)}>Taken</button>
-    <button type="button" class="u" onClick=${() => add('now', c)}>Taking now</button>
+    <button type="button" class="u" aria-label=${'Add ' + c.code} onClick=${() => add(c)}>Add</button>
   </span>`;
   const exempt = (item) => Store.set((s) => ({ exempt: [...s.exempt, item] }));
   const done = sumAU(state.taken),
@@ -377,6 +407,7 @@ function Courses() {
         <h1 tabindex="-1">Which courses have you taken?</h1>
         <p>Include the ones you are registered for now</p>
       </div>
+      <${FinishedNotice} />
       <div class="two in1">
         <section>
           <h2>Send a screenshot</h2>
@@ -405,6 +436,7 @@ function Courses() {
         <section>
           <h2><label for="q">Or search by code or name</label></h2>
           <input id="q" type="text" autocomplete="off" placeholder="For example, SC1005" value=${query} onInput=${(e) => setQuery(e.target.value)} />
+          <div class="tow"><label for="qs">Add it to</label><${SemesterSelect} id="qs" about=${state.about} value=${semester} onChange=${setSemester} /></div>
           <div class="res" aria-live="polite">
             ${hits.map(
               (c) => html`<div>
@@ -429,7 +461,7 @@ function Courses() {
       </div>
       <div class="two">
         <${CourseList} title="Taken" note="Counted as cleared" list=${state.taken} field="taken" />
-        <${CourseList} title="Registered this semester" note="Shown under Now in your AU" list=${state.now} field="now" />
+        <${CourseList} title="Taking now" note="Shown under Now in your AU" list=${state.now} field="now" />
       </div>
       <section class="ex" aria-labelledby="h-ex">
         <div class="hd"><h2 id="h-ex">Exemptions</h2><span class="t2">${round1(freed)} AU</span></div>
@@ -520,7 +552,7 @@ const CoursesCard = ({ state, fixed }) => {
     ${list.length > 0 && html`<ul class="cd">${list.map((c) => html`<li><${Swatch} color=${category(c.cat).color} />${c.code}</li>`)}</ul>`}`;
   return html`<section>
     <div class="hd"><h2>${fixed ? 'Courses' : 'Your courses'}</h2>${!fixed && html`<${Edit} to="courses" what="your courses" />`}</div>
-    ${line('Taken', state.taken)} ${line('Taking now', state.now)}
+    ${inTerms(state.taken).map(([term, list]) => line(term ? yearAndTerm(state.about, term) : 'Taken', list))} ${line('Taking now', state.now)}
     <div class="hd ln"><span>Exemptions</span><span class="t2">${round1(sumAU(state.exempt))} AU</span></div>
   </section>`;
 };
