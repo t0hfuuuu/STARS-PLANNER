@@ -6216,3 +6216,86 @@ kbd {
   max-height: 340px;
   overflow-y: auto;
 }
+
+/* ---- index numbers to copy, and the three saved plans ---- */
+.pg .ixl li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+}
+.ixl button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ixl button:first-child {
+  margin-left: -4px;
+}
+.ixl button:last-child {
+  margin-right: -4px;
+}
+.ixl button svg {
+  opacity: 0.75;
+}
+.ixl button:hover svg {
+  opacity: 1;
+}
+.pg .ixl button:first-child b {
+  font-size: 16px;
+  font-weight: 500;
+}
+.best a.b svg,
+.side.red a.b svg {
+  margin-left: 8px;
+}
+.slots {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.slots h3 {
+  font-size: 18px;
+}
+.slots ol {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.p-planner .side.red .slots li {
+  gap: 4px;
+  min-height: 64px;
+}
+.slots li > span {
+  flex: 1;
+  min-width: 0;
+}
+.p-planner .side.red .slots li b {
+  display: block;
+  font-size: 16px;
+}
+.slots small,
+.slots em {
+  font-size: 14px;
+  font-style: normal;
+}
+.slots button {
+  min-height: 44px;
+  padding: 0 0 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
