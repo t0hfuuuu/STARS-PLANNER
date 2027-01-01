@@ -238,9 +238,9 @@ function whyMissing(codes) {
     masters = later.filter((c) => /^[A-Z]{2}[6-9]\d{3}/.test(c)),
     unknown = later.filter((c) => !masters.includes(c));
   return [
-    noTimes.length && `NTU offers ${joinWords(noTimes)} in ${Classes.semester} but gives no class times, so there's nothing to plan.`,
+    noTimes.length && `NTU offers ${joinWords(noTimes)} in ${ntuTermText(Classes.semester)} but gives no class times, so there's nothing to plan.`,
     masters.length && `${joinWords(masters)} ${masters.length > 1 ? "aren't undergraduate courses" : "isn't an undergraduate course"}. Index planner only works for undergraduates for now.`,
-    unknown.length && `NTU has no undergraduate classes for ${joinWords(unknown)} in ${Classes.semester}. Check the code.`,
+    unknown.length && `NTU has no undergraduate classes for ${joinWords(unknown)} in ${ntuTermText(Classes.semester)}. Check the code.`,
   ]
     .filter(Boolean)
     .join(' ');
@@ -458,7 +458,7 @@ function Exams({ plan }) {
     ${out
       ? html`${none.length > 0 && html`<p class="t2 sm">NTU lists no exam for ${joinWords(none)}.</p>`}
           ${list.length > 0 && html`<p class="t2 sm">From NTU's exam timetable. Dates can still change.</p>`}`
-      : html`<p class="t2 sm">NTU hasn't put out the exam dates for ${plan.semester} yet.</p>`}
+      : html`<p class="t2 sm">NTU hasn't put out the exam dates for ${ntuTermText(plan.semester)} yet.</p>`}
   </section>`;
 }
 
@@ -620,7 +620,7 @@ function Results({ plan, answer, onOpen }) {
     ${ready - 1 <= show &&
     ready < total &&
     html`<p class="t2 end">These are the best ${fmt(ready)}. Block more times to narrow down the rest.</p>`}
-    ${Classes.checked && html`<p class="t2 sm end1">Class times come from NTU's Class Schedule for ${plan.semester}, last checked ${dateText(Date.parse(Classes.checked))}. This planner doesn't show places left. Check those on NTU's Check Vacancies page.</p>`}
+    ${Classes.checked && html`<p class="t2 sm end1">Class times come from NTU's Class Schedule for ${ntuTermText(plan.semester)}, last checked ${dateText(Date.parse(Classes.checked))}. This planner doesn't show places left. Check those on NTU's Check Vacancies page.</p>`}
   </div>`;
 }
 
@@ -836,7 +836,10 @@ function Planner({ step }) {
     <${Top} page="planner" />
     <div class="band pb">
       <div class="w">
-        <h1 tabindex="-1">${step === 'week' ? 'Your week' : 'Plan your semester'}</h1>
+        <div>
+          <h1 tabindex="-1">${step === 'week' ? 'Your week' : 'Plan your semester'}</h1>
+          ${Classes.semester && html`<p class="when">${ntuTermText((courses.length && plan.semester) || Classes.semester)}</p>`}
+        </div>
         <ol class="tabs" aria-label="Planning steps">
           ${PLAN_STEPS.map(
             ([id, name], i) => html`<li>
@@ -857,8 +860,8 @@ function Planner({ step }) {
       </div>`}
       ${old &&
       html`<div class="notice bk">
-        <span>This plan is for ${plan.semester || 'an earlier semester'}. NTU's classes for ${Classes.semester} are out.</span>
-        <button type="button" class="b" onClick=${() => Store.setPlan({ ...blankState().plan, blocked: plan.blocked, mode: plan.mode })}>Plan ${Classes.semester}</button>
+        <span>This plan is for ${ntuTermText(plan.semester) || 'an earlier semester'}. NTU's classes for ${ntuTermText(Classes.semester)} are out.</span>
+        <button type="button" class="b" onClick=${() => Store.setPlan({ ...blankState().plan, blocked: plan.blocked, mode: plan.mode })}>Plan ${ntuTermText(Classes.semester)}</button>
       </div>`}
       ${lost && html`<p class="notice">Your saved timetable doesn't match your courses any more. Save a new one.</p>`}
       ${step === 'week'
