@@ -492,21 +492,68 @@ function ExamWarnings({ plan }) {
 
 // ---- The best indexes, and every other timetable ----
 
-const savedAs = (plan, got) =>
-  Boolean(plan.saved) && Object.keys(plan.saved.got).length === Object.keys(got).length && Object.keys(got).every((code) => plan.saved.got[code] === got[code]);
-const saveWeek = (got) => Store.setPlan({ saved: { got, when: new Date().toISOString() } });
+// Up to three saved timetables. Plan 1 is the one on the home page, and the others are backups.
+const savedPlans = (plan) => [plan.saved, ...plan.backups];
+const samePicks = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(b).every((code) => a[code] === b[code]);
+const savedAs = (plan, got) => savedPlans(plan).findIndex((p) => p && samePicks(p.got, got)); // -1 when it isn't saved
+const saveWeek = (at, got) =>
+  Store.setPlan((p) => {
+    const [saved, ...backups] = savedPlans(p).map((old, i) => (i === at ? { got, when: new Date().toISOString() } : old));
+    return { saved, backups };
+  });
+
+// The index numbers to enter. Tapping a code or an index copies it.
+function IndexList({ picks }) {
+  const [copied, setCopied] = useState('');
+  const copy = (text) => copyText(text).then((ok) => ok && (setCopied(text), setTimeout(() => setCopied((now) => (now === text ? '' : now)), 2000)));
+  const part = (text, what) =>
+    text
+      ? html`<button type="button" aria-label=${`Copy ${what} ${text}`} onClick=${() => copy(text)}><b>${text}</b><${Icon} name=${copied === text ? 'check' : 'copy'} size=${15} /></button>`
+      : html`<span>No class times</span>`;
+  return html`<ul class="ixl">
+      ${picks.map(([code, no]) => html`<li key=${code}>${part(code, 'course code')}${part(no, 'index')}</li>`)}
+    </ul>
+    <p class="vh" aria-live="polite">${copied && copied + ' copied'}</p>`;
+}
+const StarsLink = ({ look }) => html`<a class=${'b ' + look} href=${STARS_PAGE} target="_blank" rel="noopener noreferrer">Open STARS <${Icon} name="out" size=${16} /></a>`;
+
+// Save the timetable on screen as Plan 1, 2 or 3, or open one saved earlier.
+function PlanSlots({ plan, got, onOpen }) {
+  const codes = Object.keys(got);
+  return html`<div class="slots">
+    <h3>Save up to three plans</h3>
+    <p>Keep backups in case an index is full.</p>
+    <ol>
+      ${savedPlans(plan).map((p, i) => {
+        const name = 'Plan ' + (i + 1),
+          week = p && savedWeek({ ...plan, saved: p }),
+          fits = week && Object.keys(p.got).length === codes.length,
+          here = p && samePicks(p.got, got),
+          changed = fits ? codes.filter((code) => p.got[code] !== got[code]).length : 0;
+        return html`<li key=${i}>
+          <span><b>${name}</b><small>${!p ? 'Empty' : !fits ? 'Has different courses' : here ? offText(week) : changed + (changed === 1 ? ' different index' : ' different indexes')}</small></span>
+          ${here
+            ? html`<em>Showing now</em>`
+            : html`${fits && html`<button type="button" aria-label=${'Open ' + name} onClick=${() => onOpen(p.got)}>Open</button>`}
+                <button type="button" aria-label=${(p ? 'Replace ' : 'Save as ') + name} onClick=${() => saveWeek(i, got)}>${p ? 'Replace' : 'Save here'}</button>`}
+        </li>`;
+      })}
+    </ol>
+  </div>`;
+}
 
 function BestMatch({ week, plan, courses, colors, onOpen }) {
-  const saved = savedAs(plan, week.got);
+  const at = savedAs(plan, week.got),
+    free = savedPlans(plan).findIndex((p) => !p);
   return html`<section class="best" aria-labelledby="h-best">
     <div class="bx1">
       <h2 id="h-best">Your best indexes</h2>
       <p>${offText(week)}. ${hoursText(week)}.</p>
-      <ul>
-        ${courses.map((c) => html`<li key=${c.code}><span>${c.code}</span><b>${week.got[c.code] || 'None'}</b></li>`)}
-      </ul>
-      <button type="button" class="b wh" onClick=${onOpen}>Open this week</button>
-      <button type="button" class="b ol" aria-disabled=${String(saved)} onClick=${() => !saved && saveWeek(week.got)}>${saved ? 'Saved' : 'Save it'}</button>
+      <${IndexList} picks=${courses.map((c) => [c.code, week.got[c.code]])} />
+      <${StarsLink} look="wh" />
+      <button type="button" class="b ol" onClick=${onOpen}>Open this week</button>
+      ${(at >= 0 || free >= 0) &&
+      html`<button type="button" class="b ol" aria-disabled=${String(at >= 0)} onClick=${() => at < 0 && saveWeek(free, week.got)}>${at >= 0 ? 'Saved as Plan ' + (at + 1) : 'Save as Plan ' + (free + 1)}</button>`}
     </div>
     <${SavedWeek} ...${{ week, colors, plan }} fixed />
   </section>`;
@@ -618,7 +665,6 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
   for (let t = Math.ceil((frame.from - 30) / 120) * 120 + 30; t <= frame.to; t += 120) if (t >= frame.from) hours.push(t);
   if (frame.to - hours[hours.length - 1] >= 60) hours.push(frame.to);
   const y = (t) => ((t - frame.from) / (frame.to - frame.from)) * 100 + '%';
-  const saved = savedAs(plan, week.got);
 
   // Other indexes for the class that was tapped
   let others = [];
@@ -724,28 +770,20 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
       <aside class="side red">
         <h2>For STARS</h2>
         <p>
-          Enter these index numbers yourself when registration opens. Check the places left there too.
+          Open STARS and log in on NTU's page. Add each course there, then choose its index. Tap a code or index here to copy it.
         </p>
-        <ul>
-          ${usable.map((c) => html`<li><span>${c.code}</span><b>${week.got[c.code]}</b></li>`)}
-        </ul>
+        <${IndexList} picks=${usable.map((c) => [c.code, week.got[c.code]])} />
         ${courses.length > usable.length &&
         html`<p>No class times for ${joinWords(courses.filter((c) => !c.idx.length).map((c) => c.code))}, so check ${courses.length - usable.length > 1 ? 'them' : 'it'} yourself.</p>`}
+        <${StarsLink} look="wh" />
         <button
           type="button"
-          class="b wh"
+          class="b ol"
           onClick=${() => copyText(list).then((ok) => (setCopied(ok), setTimeout(() => setCopied(false), 2500)))}
         >
           ${copied ? 'List copied' : 'Copy the list'}
         </button>
-        <button
-          type="button"
-          class="b ol"
-          aria-disabled=${String(Boolean(saved))}
-          onClick=${() => !saved && saveWeek(week.got)}
-        >
-          ${saved ? 'Saved' : 'Save this timetable'}
-        </button>
+        <${PlanSlots} plan=${plan} got=${week.got} onOpen=${(g) => (setPicked(''), setGot(g))} />
       </aside>
     </div>
     <${Exams} plan=${plan} />
