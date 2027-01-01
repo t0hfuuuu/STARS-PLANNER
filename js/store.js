@@ -21,6 +21,10 @@ const blankState = () => ({
     skipOneOffs: false,
     mode: 'pack',
     full: {}, // index numbers marked as full, by course
+    keep: {}, // indexes the student wants to keep, by course: { SC2001: '10249' }
+    // For add/drop: the indexes the student has now, what to do with each course, courses to add,
+    // the timetable they chose to move to, and the steps already done
+    moves: { semester: '', now: {}, how: {}, add: [], goal: null, done: [] },
     saved: null, // Plan 1: { got: { SC2001: '10211' }, when }
     backups: [null, null], // Plans 2 and 3, in the same form
   },
@@ -52,6 +56,21 @@ function unpackCourse({ slots, ...c }) {
 function packState(state) {
   return JSON.stringify({ ...state, plan: { ...state.plan, courses: state.plan.courses.map(packCourse) } });
 }
+
+// { SC2001: '10249' }, with anything that isn't a course and a short text left out
+const textMap = (x) =>
+  Object.fromEntries(Object.entries(x && typeof x === 'object' ? x : {}).filter(([k, v]) => /^[A-Z0-9]{6,7}$/.test(k) && typeof v === 'string' && v.length < 12).slice(0, 30));
+const readMoves = (m) => ({
+  semester: String((m && m.semester) || '').slice(0, 40),
+  now: textMap(m && m.now),
+  how: textMap(m && m.how),
+  add: (m && Array.isArray(m.add) ? m.add : []).filter((c) => /^[A-Z0-9]{6,7}$/.test(c)).slice(0, 10),
+  goal: m && m.goal ? textMap(m.goal) : null,
+  done: (m && Array.isArray(m.done) ? m.done : [])
+    .filter((d) => d && ['move', 'swap', 'add', 'drop'].includes(d.type) && /^[A-Z0-9]{6,7}$/.test(d.code))
+    .slice(-20)
+    .map((d) => ({ type: d.type, code: d.code, from: String(d.from || '').slice(0, 12), to: String(d.to || '').slice(0, 12), how: String(d.how || '').slice(0, 12) })),
+});
 
 const savedPlan = (p) => (p && p.got && typeof p.got === 'object' ? p : null);
 // Checks saved data before using it, so a damaged or edited copy can't break the page.
@@ -94,6 +113,8 @@ function unpackState(saved) {
         blocked: isList(raw.plan.blocked) ? raw.plan.blocked.filter((b) => b.d >= 0 && b.d < 7 && b.s < b.e) : [],
         mode: raw.plan.mode === 'even' ? 'even' : 'pack',
         full: raw.plan.full || {},
+        keep: textMap(raw.plan.keep),
+        moves: readMoves(raw.plan.moves),
         courses: raw.plan.courses.filter(course).filter((c) => c.on !== false).map((c) => ({ ...unpackCourse(c), ...plain(c), on: true })),
         saved: savedPlan(raw.plan.saved),
         backups: [0, 1].map((i) => savedPlan(isList(raw.plan.backups) && raw.plan.backups[i])),
