@@ -22,11 +22,23 @@ const hoursText = (week) =>
 
 // ---- Searching ----
 
+// The index the student wants to keep for a course, if NTU still has it
+const keptIndex = (plan, course) => {
+  const no = (plan.keep || {})[course.code];
+  return no && course.idx.some((x) => x.no === no) ? no : '';
+};
+const onlyIndex = (course, no) => ({ ...course, idx: course.idx.filter((x) => x.no === no) });
+const keepIndex = (code, no) =>
+  Store.setPlan((p) => {
+    const { [code]: _, ...keep } = p.keep;
+    return no ? { keep: { ...keep, [code]: no }, full: { ...p.full, [code]: (p.full[code] || []).filter((n) => n !== no) } } : { keep };
+  });
+
 // Runs the search in the background and hands back the newest finished answer.
 function useTimetables(courses, plan) {
   const [answer, setAnswer] = useState({ busy: true });
   const key = JSON.stringify([
-    courses.map((c) => [c.code, c.idx.length, (plan.full[c.code] || []).join()]),
+    courses.map((c) => [c.code, c.idx.length, (plan.full[c.code] || []).join(), keptIndex(plan, c)]),
     plan.blocked,
     plan.skipOneOffs,
     plan.mode,
@@ -38,7 +50,7 @@ function useTimetables(courses, plan) {
     setAnswer((a) => ({ ...a, busy: true }));
     (async () => {
       const usable = courses.filter((c) => c.idx.length);
-      const lists = usable.map((c) => choicesOf(c, plan.full[c.code] || []));
+      const lists = usable.map((c) => choicesOf(...(keptIndex(plan, c) ? [onlyIndex(c, keptIndex(plan, c))] : [c, plan.full[c.code] || []])));
       const free = plan.blocked.length ? lists.map((l) => l.filter((c) => keepsFree(c, plan.blocked, plan.skipOneOffs))) : lists;
       const all = await run(countAll(lists));
       if (!all) return;
@@ -46,9 +58,23 @@ function useTimetables(courses, plan) {
       if (!fit) return;
       const best = await run(findBest(free, plan.mode));
       if (!best) return;
+      // Are the kept indexes the reason nothing fits?
+      const kept = usable.filter((c) => c.idx.length > 1 && keptIndex(plan, c)).map((c) => c.code + ' ' + keptIndex(plan, c));
+      let keeping = false,
+        every = lists,
+        everyFree = free;
+      if (!fit.total && kept.length) {
+        every = usable.map((c) => choicesOf(c, plan.full[c.code] || []));
+        everyFree = every.map((l) => l.filter((x) => keepsFree(x, plan.blocked, plan.skipOneOffs)));
+        const any = await run(countAll(everyFree));
+        if (!any) return;
+        keeping = any.total > 0;
+      }
       const why = fit.total
         ? null
-        : usable.length && (all.total ? whyNone(usable, lists, free) : whyNone(usable, lists, null));
+        : keeping
+          ? { text: `No timetable fits with ${joinWords(kept)}.`, keep: true }
+          : usable.length && whyNone(usable, every, all.total || everyFree !== free ? everyFree : null);
       const first = { busy: false, lists, free, all, fit, groups: best.groups, complete: best.complete, why, costs: [] };
       setAnswer(first);
       if (!all.exact) return;
@@ -230,8 +256,9 @@ const PLAN_GROUPS = [
 
 const removeCourse = (code) =>
   Store.setPlan((p) => {
-    const { [code]: _, ...full } = p.full;
-    return { courses: p.courses.filter((c) => c.code !== code), full };
+    const { [code]: _, ...full } = p.full,
+      { [code]: __, ...keep } = p.keep;
+    return { courses: p.courses.filter((c) => c.code !== code), full, keep };
   });
 
 // Why these codes can't be planned. Codes from 6000 are Master's and PhD courses.
@@ -249,17 +276,19 @@ function whyMissing(codes) {
     .join(' ');
 }
 
-function CourseBox({ state }) {
+// Also used on the add/drop page, which passes its own has and onAdd.
+function CourseBox({ state, label = 'Type a course code', where = 'in your plan', has, onAdd }) {
   const { plan } = state;
   const [query, setQuery] = useState(''),
     [problem, setProblem] = useState('');
   const box = useRef();
-  const inPlan = (code) => plan.courses.some((c) => c.code === code);
+  const inPlan = has || ((code) => plan.courses.some((c) => c.code === code));
   const add = (codes) => {
     const fresh = codes.filter((code) => !inPlan(code));
     const found = fresh.map((code) => Classes.get(code)).filter(Boolean);
     const missing = fresh.filter((code) => !Classes.raw.has(code));
-    if (found.length)
+    if (found.length && onAdd) onAdd(found.map((c) => c.code));
+    else if (found.length)
       Store.setPlan((p) => ({
         semester: Classes.semester,
         sample: false,
@@ -269,7 +298,7 @@ function CourseBox({ state }) {
       missing.length
         ? whyMissing(missing)
         : codes.length && !fresh.length
-          ? `${joinWords(codes)} ${codes.length > 1 ? 'are' : 'is'} already in your plan.`
+          ? `${joinWords(codes)} ${codes.length > 1 ? 'are' : 'is'} already ${where}.`
           : '',
     );
     setQuery('');
@@ -286,7 +315,7 @@ function CourseBox({ state }) {
   const several = readCodes(query).length > 1;
 
   return html`<form class="find" onSubmit=${submit}>
-    <label for="code">Type a course code</label>
+    <label for="code">${label}</label>
     <div class="ty1">
       <input
         id="code"
@@ -313,7 +342,7 @@ function CourseBox({ state }) {
       ${hits.map((c) => {
         const check = canTake({ ...c, need: [] }, state);
         return html`<button type="button" key=${c.code} disabled=${inPlan(c.code)} onClick=${() => add([c.code])}>
-          <b>${c.code}</b> ${c.name}<small>${inPlan(c.code) ? 'Already in your plan' : check.final ? check.why : c.au + ' AU'}</small>
+          <b>${c.code}</b> ${c.name}<small>${inPlan(c.code) ? 'Already ' + where : check.final ? check.why : c.au + ' AU'}</small>
         </button>`;
       })}
     </div>`}
@@ -391,7 +420,15 @@ function YourCourses({ state }) {
               <button type="button" class="rm" aria-label=${'Remove ' + c.code} onClick=${() => removeCourse(c.code)}><${Icon} name="cross" /></button>
             </div>
             <p>${c.name}</p>
-            <small>${c.idx.length === 1 ? 'Only 1 index' : c.idx.length ? c.idx.length + ' indexes' : 'No class times'}</small>
+            ${c.idx.length > 1
+              ? html`<label class="ixs">
+                  Index
+                  <select aria-label=${'Index for ' + c.code} value=${keptIndex(plan, c)} onChange=${(e) => keepIndex(c.code, e.target.value)}>
+                    <option value="">Any of ${c.idx.length}</option>
+                    ${c.idx.map((x) => html`<option value=${x.no}>Only ${x.no}</option>`)}
+                  </select>
+                </label>`
+              : html`<small>${c.idx.length ? 'Only 1 index' : 'No class times'}</small>`}
             ${check.why && html`<small class=${check.ok ? '' : 'no-go'}>${!check.ok && html`<${Icon} name="alert" size="16" />`}${check.why}</small>`}
             ${c.note && html`<small>${c.note}</small>`}
             ${(Classes.rules[c.code] || {}).pf && html`<small>Pass/Fail, so no letter grade</small>`}
@@ -420,6 +457,7 @@ function YourCourses({ state }) {
 function Stuck({ why }) {
   if (!why) return html`<p class="warn">None of these courses has class times yet.</p>`;
   return html`<p class="warn">${why.text}</p>
+    ${why.keep && html`<button type="button" class="b" onClick=${() => Store.setPlan({ keep: {} })}>Use any index</button>`}
     ${why.oneOffs &&
     !Store.state.plan.skipOneOffs &&
     html`<button type="button" class="b" onClick=${() => Store.setPlan({ skipOneOffs: true })}>Allow classes held in only 1 or 2 weeks</button>`}
@@ -467,9 +505,9 @@ function Exams({ plan }) {
 // Exams matter more than any timetable, so these show above the results: red for exams at the same time,
 // yellow for exams on the same day at different times.
 const examTimes = (exams) => html`<ul>${exams.map((x) => html`<li key=${x.code}><b>${x.code}</b>${' '}${examTime(x)}</li>`)}</ul>`;
-function ExamWarnings({ plan }) {
-  if (!showExams(plan)) return null;
-  const list = Classes.examsFor(plan.courses.map((c) => c.code)),
+function ExamWarnings({ plan, codes = plan.courses.map((c) => c.code), onLeave = removeCourse }) {
+  if (!codes.length || !Classes.exams || plan.semester !== Classes.semester) return null;
+  const list = Classes.examsFor(codes),
     clashing = list.filter((x) => x.clash.length),
     clashes = [],
     busy = [...new Set(list.filter((x) => x.sameDay.length).map((x) => x.day))].map((day) => list.filter((x) => x.day === day));
@@ -482,7 +520,7 @@ function ExamWarnings({ plan }) {
   html`<div class="exc" role="status">
     ${clashes.map((exams) => html`<section key=${exams[0].code}><p>Exams at the <b>same time</b>, ${examDay(exams[0])}</p>${examTimes(exams)}</section>`)}
     <p>Leave one out, or ask your school if you need both.</p>
-    <div>${clashing.map(({ code }) => html`<button type="button" class="b" key=${code} onClick=${() => removeCourse(code)}>Leave out ${code}</button>`)}</div>
+    <div>${clashing.map(({ code }) => html`<button type="button" class="b" key=${code} onClick=${() => onLeave(code)}>Leave out ${code}</button>`)}</div>
   </div>`}
   ${busy.length > 0 &&
   html`<div class="exc day" role="status">
@@ -680,6 +718,7 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
   const markFull = (code) => {
     const nos = week.same[code];
     const next = others.find((o) => !o.clash);
+    if (keptIndex(plan, byCode[code]) === week.got[code]) keepIndex(code, '');
     Store.setPlan((p) => ({ full: { ...p.full, [code]: [...(p.full[code] || []), week.got[code]] } }));
     if (nos.length > 1) setGot({ ...week.got, [code]: nos.find((n) => n !== week.got[code]) });
     else setGot(next ? { ...week.got, [code]: next.x.nos[0] } : null);
@@ -751,12 +790,18 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
           </ul>
           ${week.same[picked].length > 1 &&
           html`<p class="t2">Same times: ${week.same[picked].filter((n) => n !== week.got[picked]).slice(0, 12).join(', ')}. Use one of these if ${week.got[picked]} is full.</p>`}
-          <button type="button" class="b" onClick=${() => markFull(picked)}>${week.got[picked]} is full</button>
+          <div class="lk">
+            ${byCode[picked].idx.length > 1 &&
+            html`<button type="button" class="b" aria-pressed=${String(keptIndex(plan, chosen) === week.got[picked])} onClick=${() => keepIndex(picked, keptIndex(plan, chosen) === week.got[picked] ? '' : week.got[picked])}>
+              ${keptIndex(plan, chosen) === week.got[picked] ? html`<${Icon} name="lock" size=${16} /> Keeping ${week.got[picked]}` : 'Keep ' + week.got[picked]}
+            </button>`}
+            <button type="button" class="b" onClick=${() => markFull(picked)}>${week.got[picked]} is full</button>
+          </div>
           <h3>${others.length ? 'Other times' : 'There are no other times for this course'}</h3>
           <ul class="ot">
             ${others.slice(0, 40).map(
               ({ x, clash, busy }) => html`<li>
-                <button type="button" disabled=${Boolean(clash)} onClick=${() => setGot({ ...week.got, [picked]: x.nos[0] })}>
+                <button type="button" disabled=${Boolean(clash)} onClick=${() => (keptIndex(plan, chosen) && keepIndex(picked, x.nos[0]), setGot({ ...week.got, [picked]: x.nos[0] }))}>
                   <b>${x.nos[0]}</b>
                   <span>${x.slots.filter((s) => s.kind !== 'LEC' || x.slots.every((o) => o.kind === 'LEC')).map(slotText).join('. ')}</span>
                   <small>${clash ? 'Clashes with ' + clash.code : busy ? 'Switch, but it uses a time you blocked' : 'Switch to this'}</small>
@@ -794,6 +839,7 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
 const PLAN_STEPS = [
   ['pick', 'Plan'],
   ['week', 'Your week'],
+  ['change', 'Add/drop'],
 ];
 
 // NTU sometimes changes classes. This gives the courses in the plan their newest times and the right type.
@@ -831,18 +877,18 @@ function Planner({ step }) {
   const old = Classes.state === 'ready' && courses.length > 0 && plan.semester !== Classes.semester;
   const lost = plan.saved && courses.length > 0 && !savedWeek(plan);
   const hasOneOffs = courses.some((c) => c.idx.some((x) => x.slots.some((s) => weeksIn(s.w) < 3)));
-  return html`<div class=${'pg p-planner ' + (step === 'week' ? 'at-adm' : 'at-gaia')}>
+  return html`<div class=${'pg p-planner ' + (step === 'pick' ? 'at-gaia' : 'at-adm')}>
     <${Top} page="planner" />
     <div class="band pb">
       <div class="w">
         <div>
-          ${Classes.semester && html`<p class="badge">${ntuTermText((courses.length && plan.semester) || Classes.semester)}</p>`}
-          <h1 tabindex="-1">${step === 'week' ? 'Your week' : 'Plan your semester'}</h1>
+          ${Classes.semester && html`<p class="badge">${(step === 'change' && addDropText()) || ntuTermText((courses.length && plan.semester) || Classes.semester)}</p>`}
+          <h1 tabindex="-1">${{ week: 'Your week', change: 'Add/drop' }[step] || 'Plan your semester'}</h1>
         </div>
         <ol class="tabs" aria-label="Planning steps">
           ${PLAN_STEPS.map(
             ([id, name], i) => html`<li>
-              <button type="button" aria-current=${id === step ? 'step' : undefined} disabled=${i > 0 && !courses.length && id !== step} onClick=${() => move(id)}>
+              <button type="button" aria-current=${id === step ? 'step' : undefined} disabled=${id === 'week' && !courses.length && id !== step} onClick=${() => move(id)}>
                 <span>${i + 1}</span>${name}
               </button>
             </li>`,
@@ -863,7 +909,9 @@ function Planner({ step }) {
         <button type="button" class="b" onClick=${() => Store.setPlan({ ...blankState().plan, blocked: plan.blocked, mode: plan.mode })}>Plan ${ntuTermText(Classes.semester)}</button>
       </div>`}
       ${lost && html`<p class="notice">Your saved timetable doesn't match your courses any more. Save a new one.</p>`}
-      ${step === 'week'
+      ${step === 'change'
+        ? html`<${AddDrop} state=${state} />`
+        : step === 'week'
         ? html`<${YourWeek} ...${{ plan, courses, answer, got, setGot }} onBack=${() => move('pick')} />`
         : html`<div class="g2">
             <div class="ctl">
