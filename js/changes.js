@@ -154,6 +154,115 @@ function* findChanges(courses, mode, most = 9, extra = 2) {
   return ways.length ? ways : risky;
 }
 
+// ---- Getting back to the timetable the student planned ----
+
+const weekHours = (slots) => slots.reduce((sum, s) => sum + ((s.e - s.s) / 60) * (weeksIn(s.w) / 13), 0);
+function sharedHours(a, b) {
+  let sum = 0;
+  for (const x of a)
+    for (const y of b) {
+      const both = Math.min(x.e, y.e) - Math.max(x.s, y.s);
+      if (x.d === y.d && both > 0) sum += (both / 60) * (weeksIn(x.w & y.w) / 13);
+    }
+  return sum;
+}
+// How far a choice is from the planned one, in hours a week that moved. The same times count as no difference.
+// A course that wasn't planned counts half of the hours it takes from time the plan left free.
+function hoursOff(choice, planned, all) {
+  if (!planned) return (weekHours(choice.slots) - sharedHours(choice.slots, all)) / 2;
+  const off = weekHours(choice.slots) + weekHours(planned.slots) - 2 * sharedHours(choice.slots, planned.slots);
+  return off < 0.01 ? 0 : off + 0.05; // the small extra prefers one course far off over two slightly off
+}
+
+// Finds the timetable closest to the plan for every number of moves. planned is { code: choice }.
+// Returns the closest one first, then ways with fewer changes that don't get as close: { week, steps, moves, off, risky }.
+function* findClosest(courses, planned, mode) {
+  const staying = courses.filter((c) => !c.drop);
+  if (!staying.length) return courses.length ? [{ week: null, steps: orderSteps(courses, {}), moves: 0, off: 0, risky: false }] : [];
+  const all = Object.values(planned).flatMap((p) => p.slots),
+    lists = staying.map((c) =>
+      [...(c.now && c.stay !== false ? [{ ...c.now, real: c.now, cost: 0 }] : []), ...c.others.map((x) => ({ ...x, real: x, cost: c.now ? 1 : 0 }))]
+        .map((x) => ({ ...x, off: hoursOff(x, planned[c.code], all) }))
+        .sort((a, b) => a.off - b.off || a.cost - b.cost),
+    );
+  if (lists.some((l) => !l.length)) return [];
+  const { sorted, n, fits, start } = prepare(lists),
+    least = new Array(n + 1).fill(0),
+    KEEP = 24,
+    found = Array.from({ length: n + 1 }, () => []); // the closest timetables for each number of moves
+  for (let i = n - 1; i >= 0; i--) least[i] = least[i + 1] + sorted[i].choices[0].off;
+  const worst = (k) => (found[k].length < KEEP ? Infinity : found[k][found[k].length - 1].off);
+  const picked = new Array(n);
+  let budget = 400000;
+  function* go(i, open, moves, off) {
+    if (i === n) {
+      const got = new Array(n);
+      for (let j = 0; j < n; j++) got[sorted[j].i] = picked[j];
+      found[moves].push({ got, off });
+      found[moves].sort((a, b) => a.off - b.off);
+      found[moves].length = Math.min(found[moves].length, KEEP);
+      return;
+    }
+    const { choices } = sorted[i];
+    for (let k = 0; k < choices.length; k++) {
+      if (!((open[i][k >> 5] >>> (k & 31)) & 1)) continue;
+      const c = choices[k],
+        reach = off + c.off + least[i + 1];
+      let useful = false;
+      for (let m = moves + c.cost; m <= moves + c.cost + n - i - 1 && !useful; m++) useful = reach < worst(m) - 1e-9;
+      if (!useful) {
+        if (c.cost) break; // the rest are further off still
+        continue;
+      }
+      if (--budget < 0) return;
+      if (budget % 2000 === 0) yield;
+      const next = open.slice();
+      let ok = true;
+      for (let j = i + 1; j < n && ok; j++) ok = Boolean((next[j] = both(open[j], fits[i][k][j])));
+      if (!ok) continue;
+      picked[i] = c;
+      yield* go(i + 1, next, moves + c.cost, off + c.off);
+    }
+  }
+  yield* go(0, start, 0, 0);
+
+  const order = mode === 'pack' ? byPack : byEven,
+    ways = [];
+  let risky = null;
+  for (let moves = 0; moves <= n; moves++) {
+    const list = found[moves].map((f) => ({ ...f, week: measure(f.got) })).sort((a, b) => Math.round((a.off - b.off) * 20) || order(a.week, b.week));
+    let plain = null,
+      stop = null;
+    for (const { got, week, off } of list) {
+      yield;
+      const target = Object.fromEntries(got.map((x) => [x.code, x.real])),
+        steps = orderSteps(courses, target);
+      if (steps) {
+        plain = { week, steps, moves, off, risky: false };
+        break;
+      }
+      const stopped = !stop && orderWithStop(courses, target);
+      if (stopped) stop = { week, steps: stopped, moves: moves + 1, off, risky: false };
+      const risk = !stopped && (!risky || off < risky.off) && orderWithRisk(courses, target);
+      if (risk) risky = { week, steps: risk, moves, off, risky: true };
+    }
+    if (plain) ways.push(plain);
+    if (stop && (!plain || stop.off < plain.off - 0.2)) ways.push(stop);
+  }
+  if (!ways.length) return risky ? [risky] : [];
+  // Another change has to bring the student clearly closer to be worth making
+  ways.sort((a, b) => a.steps.length - b.steps.length || a.off - b.off);
+  const worth = [];
+  for (const w of ways) {
+    const last = worth[worth.length - 1];
+    if (!last || w.off < last.off - 0.2 || (w.off === 0 && last.off > 0)) {
+      if (last && last.steps.length === w.steps.length) worth.pop();
+      worth.push(w);
+    }
+  }
+  return worth.reverse();
+}
+
 // Says what is in the way when nothing fits. keep lists the courses the student won't move.
 function whyNoChange(courses, blockedOut) {
   const staying = courses.filter((c) => !c.drop),
@@ -243,4 +352,4 @@ function matchRows(rows) {
   return { got, missed };
 }
 
-if (typeof module !== 'undefined') module.exports = { findChanges, orderSteps, whyNoChange, readIndexes, matchRows };
+if (typeof module !== 'undefined') module.exports = { findChanges, findClosest, hoursOff, orderSteps, whyNoChange, readIndexes, matchRows };
