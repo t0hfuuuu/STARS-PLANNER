@@ -5,6 +5,8 @@ const KEEP_MONTHS = 18; // profiles not used for this long can be deleted
 const PRIVACY_DATE = '30 December 2026'; // change this whenever the privacy page changes
 const CONTACT = typeof contactEmail === 'string' ? contactEmail.trim() : ''; // set in firebase-config.js
 const REPORT_PAGE = 'https://github.com/t0hfuuuu/STARS-PLANNER/issues/new'; // where students without an account can send a course type
+// NTU's own link to the STARS Planner. It asks the student to log in on NTU's page first.
+const STARS_PAGE = 'https://wish.wis.ntu.edu.sg/pls/webexe/ldap_login.login?w_url=https://wish.wis.ntu.edu.sg/pls/webexe/aus_stars_planner.main';
 const PASSWORD_RULES = [
   [`${MIN_PASSWORD} or more characters`, (p) => p.length >= MIN_PASSWORD],
   ['An upper case letter', (p) => /[A-Z]/.test(p)],
