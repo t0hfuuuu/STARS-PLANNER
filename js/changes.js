@@ -182,4 +182,59 @@ function readIndexes(text) {
   return { got, unknown: [...new Set(unknown)] };
 }
 
-if (typeof module !== 'undefined') module.exports = { findChanges, orderSteps, whyNoChange, readIndexes };
+// ---- Matching what was read from a screenshot ----
+
+// Characters the picture reader mixes up. Swapping one of these costs less than a real difference.
+const ALIKE = ['0OQDC', '1IL7T', '5S', '8B3', '2Z', '6G8', '9G', '38', '89', '06', '17'];
+const alike = (a, b) => ALIKE.some((set) => set.includes(a) && set.includes(b));
+// How far a read text is from the real one. Extra characters at the end hardly count, as they come from the next column.
+function textCost(read, real) {
+  let row = Array.from({ length: read.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= real.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= read.length; j++)
+      next[j] = Math.min(row[j] + 1, next[j - 1] + (i === real.length ? 0.15 : 1), row[j - 1] + (read[j - 1] === real[i - 1] ? 0 : alike(read[j - 1], real[i - 1]) ? 0.35 : 1));
+    row = next;
+  }
+  return row[read.length];
+}
+
+// rows: [{ numbers: ['10090', '10080'], codes: ['SC10O7'] }], with every reading of the same table row.
+// An index only counts when it and the course code next to it fit one of NTU's real pairs clearly better than any other.
+// If just the code is clear, the course comes back without an index, so the student chooses it.
+function matchRows(rows) {
+  const pairs = [];
+  for (const [code, c] of Classes.raw) for (const [no] of c[7]) pairs.push([no, code]);
+  const average = (list, real) => (list.length ? list.reduce((sum, x) => sum + textCost(x, real), 0) / list.length : 2);
+  const got = {};
+  let missed = 0;
+  for (const { numbers, codes } of rows) {
+    const codeCost = new Map(),
+      costOf = (code) => {
+        if (!codeCost.has(code)) codeCost.set(code, average(codes, code));
+        return codeCost.get(code);
+      };
+    let best = null,
+      second = 9;
+    for (const [no, code] of pairs) {
+      const digits = average(numbers, no);
+      if (digits > 2) continue;
+      const cost = digits * 1.5 + costOf(code);
+      if (!best || cost < best.cost) {
+        if (best) second = best.cost;
+        best = { no, code, cost, digits };
+      } else if (cost < second) second = cost;
+    }
+    // Another course fitting the code better means the index and the code disagree.
+    const clear = [...Classes.raw.keys()].map((code) => [costOf(code), code]).sort((a, b) => a[0] - b[0]);
+    if (best && best.digits < 0.7 && costOf(best.code) < 2 && costOf(best.code) - clear[0][0] < 0.5 && second - best.cost >= 0.35) {
+      got[best.code] = best.no;
+      continue;
+    }
+    if (codes.length && clear[0][0] < 0.8 && clear[1][0] - clear[0][0] >= 0.3) got[clear[0][1]] = got[clear[0][1]] || '';
+    else missed++;
+  }
+  return { got, missed };
+}
+
+if (typeof module !== 'undefined') module.exports = { findChanges, orderSteps, whyNoChange, readIndexes, matchRows };
