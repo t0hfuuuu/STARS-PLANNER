@@ -7184,9 +7184,6 @@ kbd {
   .cmp {
     padding: 18px 16px;
   }
-  .cm2 {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .aim {
     display: flex;
   }
@@ -7219,5 +7216,27 @@ kbd {
     border-width: 1.5px;
     font-size: 11px;
     letter-spacing: -0.02em;
+  }
+}
+/* the two timetables go one above the other when the box is too narrow for both, whatever the window size */
+.cmp {
+  container-type: inline-size;
+}
+@container (max-width: 700px) {
+  .cm2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width: 270px) {
+  .cw .s {
+    font-size: 9.5px;
+  }
+}
+@media (max-width: 375px) {
+  .pg .mini .mg > .s.half {
+    font-size: 10px;
+  }
+  .pg .mini .mg > .s.half span {
+    display: none;
   }
 }
