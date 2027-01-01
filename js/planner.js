@@ -537,8 +537,47 @@ const savedAs = (plan, got) => savedPlans(plan).findIndex((p) => p && samePicks(
 const saveWeek = (at, got) =>
   Store.setPlan((p) => {
     const [saved, ...backups] = savedPlans(p).map((old, i) => (i === at ? { got, when: new Date().toISOString() } : old));
-    return { saved, backups };
+    // A newly locked plan is the one the add/drop page should aim for
+    return at ? { saved, backups } : { saved, backups, moves: { ...p.moves, orig: null, goal: null } };
   });
+
+// The plan the student locked in, which is Plan 1. Null if it no longer matches their courses.
+const lockedPlan = (plan) => {
+  const courses = plan.courses.filter((c) => c.idx.length);
+  return savedWeek(plan) && Object.keys(plan.saved.got).length === courses.length ? plan.saved : null;
+};
+
+// Says whether the timetable on screen is the locked plan or one they're only looking at. Looking never changes the plan.
+function LockBar({ plan, got, onOpen }) {
+  const [before, setBefore] = useState(null); // the plan that was just replaced, so it can be brought back
+  const locked = lockedPlan(plan),
+    here = locked && samePicks(locked.got, got),
+    backup = plan.backups.findIndex((p) => p && samePicks(p.got, got));
+  useEffect(() => {
+    if (!here) setBefore(null); // they moved on, so there's nothing to undo here
+  }, [Boolean(here)]);
+  const lock = () => (setTimeout(() => setBefore(locked)), saveWeek(0, got));
+  if (here)
+    return html`<div class="lkb on" role="status">
+      <${Icon} name="lock" size=${20} />
+      <p><b>This is your plan.</b> ${before ? 'It replaced your earlier one.' : 'The arrows let you look at others without changing it.'}</p>
+      ${before
+        ? html`<button type="button" class="u" onClick=${() => (Store.setPlan({ saved: before }), onOpen(before.got), setBefore(null))}>Undo</button>`
+        : html`<button type="button" class="u" onClick=${() => (onOpen(got), Store.setPlan({ saved: null }))}>Unlock</button>`}
+    </div>`;
+  if (!locked)
+    return html`<div class="lkb" role="status">
+      <p>${backup >= 0 ? `This is Plan ${backup + 2}, one of your backups.` : 'Found the one you want?'}</p>
+      <button type="button" class="b go" onClick=${lock}><${Icon} name="lock" size=${17} /> Lock in this timetable</button>
+    </div>`;
+  return html`<div class="lkb" role="status">
+    <p><b>Just looking.</b> ${backup >= 0 ? `This is Plan ${backup + 2}, a backup.` : "Your plan hasn't changed."}</p>
+    <div class="lk">
+      <button type="button" class="b go" onClick=${() => onOpen(locked.got)}>Back to my plan</button>
+      <button type="button" class="b" onClick=${lock}>Lock in this one instead</button>
+    </div>
+  </div>`;
+}
 
 // The index numbers to enter. Tapping a code or an index copies it.
 function IndexList({ picks }) {
@@ -559,8 +598,8 @@ const StarsLink = ({ look }) => html`<a class=${'b ' + look} href=${STARS_PAGE} 
 function PlanSlots({ plan, got, onOpen }) {
   const codes = Object.keys(got);
   return html`<div class="slots">
-    <h3>Save up to three plans</h3>
-    <p>Keep backups in case an index is full.</p>
+    <h3>Your plans</h3>
+    <p>Plan 1 is the one you lock in. Keep two backups in case an index is full.</p>
     <ol>
       ${savedPlans(plan).map((p, i) => {
         const name = 'Plan ' + (i + 1),
@@ -569,7 +608,7 @@ function PlanSlots({ plan, got, onOpen }) {
           here = p && samePicks(p.got, got),
           changed = fits ? codes.filter((code) => p.got[code] !== got[code]).length : 0;
         return html`<li key=${i}>
-          <span><b>${name}</b><small>${!p ? 'Empty' : !fits ? 'Has different courses' : here ? offText(week) : changed + (changed === 1 ? ' different index' : ' different indexes')}</small></span>
+          <span><b>${name}${i === 0 && p ? html` <${Icon} name="lock" size=${14} />` : ''}</b><small>${!p ? 'Empty' : !fits ? 'Has different courses' : here ? offText(week) : changed + (changed === 1 ? ' different index' : ' different indexes')}</small></span>
           ${here
             ? html`<em>Showing now</em>`
             : html`${fits && html`<button type="button" aria-label=${'Open ' + name} onClick=${() => onOpen(p.got)}>Open</button>`}
@@ -580,7 +619,7 @@ function PlanSlots({ plan, got, onOpen }) {
   </div>`;
 }
 
-function BestMatch({ week, plan, courses, colors, onOpen }) {
+function BestMatch({ week, plan, courses, colors, onOpen, onPlan }) {
   const at = savedAs(plan, week.got),
     free = savedPlans(plan).findIndex((p) => !p);
   return html`<section class="best" aria-labelledby="h-best">
@@ -591,7 +630,10 @@ function BestMatch({ week, plan, courses, colors, onOpen }) {
       <${StarsLink} look="wh" />
       <button type="button" class="b ol" onClick=${onOpen}>Open this week</button>
       ${(at >= 0 || free >= 0) &&
-      html`<button type="button" class="b ol" aria-disabled=${String(at >= 0)} onClick=${() => at < 0 && saveWeek(free, week.got)}>${at >= 0 ? 'Saved as Plan ' + (at + 1) : 'Save as Plan ' + (free + 1)}</button>`}
+      html`<button type="button" class="b ol" aria-disabled=${String(at >= 0)} onClick=${() => at < 0 && saveWeek(free, week.got)}>
+        ${at === 0 ? 'Locked in as your plan' : at > 0 ? 'Saved as Plan ' + (at + 1) : free === 0 ? 'Lock in this week' : 'Save as Plan ' + (free + 1)}
+      </button>`}
+      ${at !== 0 && lockedPlan(plan) && html`<p class="oth1">You've locked in a different timetable. <button type="button" class="u" onClick=${onPlan}>See my plan</button></p>`}
     </div>
     <${SavedWeek} ...${{ week, colors, plan }} fixed />
   </section>`;
@@ -633,7 +675,7 @@ function Results({ plan, answer, onOpen }) {
     ${shared && html`<p class="t2 all1">Every one also has a one-off class: ${shared}.</p>`}
     ${!answer.fit && html`<p class="t2" role="status">Finding your indexes</p>`}
     ${answer.fit && !total && html`<${Stuck} why=${answer.why} />`}
-    ${best && html`<${BestMatch} ...${{ week: best, plan, courses, colors }} onOpen=${() => onOpen(best)} />`}
+    ${best && html`<${BestMatch} ...${{ week: best, plan, courses, colors }} onOpen=${() => onOpen(best)} onPlan=${() => onOpen(plan.saved)} />`}
     ${ready > 1 && html`<h2 class="oth2">Other timetables that work</h2>`}
     ${groups.map((g, i) => {
       const cards = (i ? g.plans : g.plans.slice(1)).slice(0, Math.max(0, left));
@@ -675,7 +717,7 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
   const find = (code, no) =>
     choicesOf(usable.find((c) => c.code === code)).find((x) => x.nos.includes(no));
   const best = (answer.groups || []).flatMap((g) => g.plans);
-  const wanted = got || (plan.saved && plan.saved.got) || (best[0] && best[0].got);
+  const wanted = got || (lockedPlan(plan) && plan.saved.got) || (best[0] && best[0].got);
   const parts = wanted && usable.map((c) => wanted[c.code] && find(c.code, wanted[c.code]));
   const week = parts && usable.length && parts.every(Boolean) ? measure(parts) : null;
   useEffect(() => {
@@ -741,10 +783,11 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
           ${best.length > 1 &&
           html`<div class="stepr" role="group" aria-label="Go through the timetables">
             <button type="button" aria-label="Previous timetable" onClick=${() => step(at < 0 ? 0 : -1)}><${Icon} name="left" /></button>
-            <span aria-live="polite">${at < 0 ? 'Your own mix' : fmt(at + 1) + ' of ' + (answer.fit.exact ? fmt(answer.fit.total) : fmt(best.length))}</span>
+            <span aria-live="polite">${at < 0 ? 'Your own mix' : fmt(at + 1) + (answer.complete && answer.fit.total <= best.length ? ' of ' : ' of the best ') + fmt(best.length)}</span>
             <button type="button" aria-label="Next timetable" onClick=${() => step(1)}><${Icon} name="right" /></button>
           </div>`}
         </div>
+        <${LockBar} plan=${plan} got=${week.got} onOpen=${(g) => (setPicked(''), setGot(g))} />
         <div class="tt" style=${{ ...columnLines(frame), '--rows': rowsIn(frame) }}>
         <div class="days" style=${dayGrid(frame)} aria-hidden="true">${DAY_SHORT.slice(0, frame.days).map((d) => html`<span>${d}</span>`)}</div>
         <div class="wk">
@@ -816,6 +859,7 @@ function YourWeek({ plan, courses, answer, got, setGot, onBack }) {
         <p>
           Open STARS and log in on NTU's page. Add each course there, then choose its index. Tap a code or index here to copy it.
         </p>
+        ${lockedPlan(plan) && !samePicks(plan.saved.got, week.got) && html`<p class="nmy"><${Icon} name="alert" size=${18} /> These are for the timetable on screen, not your locked plan.</p>`}
         <${IndexList} picks=${usable.map((c) => [c.code, week.got[c.code]])} />
         ${courses.length > usable.length &&
         html`<p>No class times for ${joinWords(courses.filter((c) => !c.idx.length).map((c) => c.code))}, so check ${courses.length - usable.length > 1 ? 'them' : 'it'} yourself.</p>`}
