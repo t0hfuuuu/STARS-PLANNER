@@ -1,0 +1,435 @@
+// The add/drop page: the student enters the indexes they have and what they want to change.
+// It shows the fewest changes that get them there, in an order that keeps their places. changes.js does the thinking.
+
+// NTU registers students for these. They can't be added, dropped or moved, only swapped with another student.
+const SWAP_ONLY = /^(CC\d|ML0004)/;
+// NTUMods shows the places left in each index. This site can't, because it only reads NTU's pages once a day.
+const PLACES_PAGE = 'https://ntumods.com/mods/';
+const blankMoves = () => ({ ...blankState().plan.moves, semester: Classes.semester });
+const movesOf = (plan) => (plan.moves && plan.moves.semester === Classes.semester ? plan.moves : blankMoves());
+const setMoves = (change) =>
+  Store.setPlan((p) => {
+    const m = movesOf(p);
+    return { moves: { ...m, ...(typeof change === 'function' ? change(m) : change) } };
+  });
+// Anything that changes what the student wants also clears the timetable they had picked
+const wantMoves = (change) => setMoves((m) => ({ goal: null, ...change(m) }));
+const without = (map, code) => Object.fromEntries(Object.entries(map).filter(([k]) => k !== code));
+
+// 'AY2026 Semester 2' becomes '2026-2'
+const termOf = (text) => ((text || '').match(/^AY(\d{4}) Semester (\d)/) || []).slice(1).join('-');
+const addDropText = () => {
+  const dates = addDrop(termOf(Classes.semester));
+  return dates ? dates.text : '';
+};
+function AddDropNotice() {
+  const dates = addDrop(currentTerm());
+  if (!dates || !dates.near) return null;
+  return html`<p class="notice adn"><span>${dates.text}</span><a class="u" href="#/planner/change">Plan your changes</a></p>`;
+}
+
+// ---- Working it out ----
+
+// Only the days and times, so an index that just uses other weeks counts as the same
+const dayTimes = (choice) => choice.slots.map((s) => [s.kind, s.d, s.s].join()).sort().join('|');
+
+// Turns what the student entered into the form changes.js needs.
+function moveCourses(plan) {
+  const m = movesOf(plan),
+    free = (x) => keepsFree(x, plan.blocked, plan.skipOneOffs),
+    missing = [],
+    blockedOut = [];
+  const courses = Object.entries(m.now).map(([code, no]) => {
+    const course = Classes.get(code),
+      has = course && course.idx.some((x) => x.no === no);
+    if (!has) return void missing.push(code);
+    const how = m.how[code] || (SWAP_ONLY.test(code) ? 'keep' : ''),
+      now = choicesOf(onlyIndex(course, no))[0],
+      all = how === 'keep' || how === 'drop' ? [] : choicesOf(course, plan.full[code] || []).filter((x) => !x.nos.includes(no)),
+      wants = how.startsWith('to:') ? all.filter((x) => x.nos.includes(how.slice(3))).map((x) => ({ ...x, nos: [how.slice(3), ...x.nos.filter((n) => n !== how.slice(3))] })) : all.filter(free),
+      moving = how === 'move' || how.startsWith('to:'),
+      elsewhere = how === 'move' ? wants.filter((x) => dayTimes(x) !== dayTimes(now)) : [],
+      others = elsewhere.length ? elsewhere : wants,
+      stay = how === 'keep' || (!moving && free(now));
+    if (!stay && all.length && !others.length) blockedOut.push(code);
+    return { code, now, others, stay, drop: how === 'drop', swap: SWAP_ONLY.test(code) };
+  });
+  for (const code of m.add) {
+    const course = Classes.get(code);
+    if (!course || m.now[code] || !course.idx.length) continue;
+    const all = choicesOf(course, plan.full[code] || []),
+      others = all.filter(free);
+    if (all.length && !others.length) blockedOut.push(code);
+    courses.push({ code, now: null, others, drop: false, swap: false });
+  }
+  return { courses: courses.filter(Boolean), missing, blockedOut };
+}
+
+// The way to the timetable the student picked earlier, from wherever they are now
+function wayTo(courses, goal) {
+  const staying = courses.filter((c) => !c.drop),
+    target = {};
+  if (Object.keys(goal).length !== staying.length) return null;
+  for (const c of staying) {
+    const to = [c.now, ...c.others].find((x) => x && x.nos.includes(goal[c.code]));
+    if (!to) return null;
+    target[c.code] = to;
+  }
+  const safe = orderSteps(courses, target) || orderWithStop(courses, target),
+    steps = safe || orderWithRisk(courses, target);
+  return steps && { week: staying.length ? measure(staying.map((c) => target[c.code])) : null, steps, risky: !safe };
+}
+
+function useChanges(plan) {
+  const m = movesOf(plan),
+    [answer, setAnswer] = useState({ busy: true });
+  const key = JSON.stringify([m.now, m.how, m.add, m.goal, plan.full, plan.blocked, plan.skipOneOffs, plan.mode, Classes.state]);
+  useEffect(() => {
+    if (Classes.state !== 'ready') return;
+    let wanted = true;
+    const { courses, missing, blockedOut } = moveCourses(plan);
+    setAnswer((a) => ({ ...a, busy: true }));
+    runSmoothly(findChanges(courses, plan.mode), () => wanted).then((ways) => {
+      if (!ways) return;
+      const picked = m.goal && wayTo(courses, m.goal);
+      setAnswer({
+        busy: false,
+        courses,
+        missing,
+        ways,
+        way: picked || ways[0] || null,
+        why: !ways.length && !picked && courses.length ? whyNoChange(courses, blockedOut) : null,
+      });
+    });
+    return () => (wanted = false);
+  }, [key]);
+  return answer;
+}
+
+// ---- What the student has now ----
+
+function NowBox({ plan }) {
+  const [text, setText] = useState(''),
+    [problem, setProblem] = useState('');
+  const m = movesOf(plan),
+    plans = savedPlans(plan).map((p, i) => [p && savedWeek({ ...plan, saved: p }) && p.got, i]).filter(([got]) => got);
+  const add = (got) => wantMoves((now) => ({ now: { ...now.now, ...got }, add: now.add.filter((c) => !(c in got)) }));
+  const submit = (e) => {
+    e.preventDefault();
+    const { got, unknown } = readIndexes(text);
+    if (Object.keys(got).length) add(got);
+    setProblem(
+      unknown.length
+        ? `NTU has no undergraduate class for ${joinWords(unknown)} in ${ntuTermText(Classes.semester)}. Check the number.`
+        : Object.keys(got).length || !text.trim()
+          ? ''
+          : 'Type a course code such as SC2001, or a 5-digit index.',
+    );
+    if (Object.keys(got).length) setText('');
+  };
+  return html`<form class="find" onSubmit=${submit}>
+    <label for="have">Type the index numbers you have now</label>
+    <div class="ty1">
+      <input
+        id="have"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="10249"
+        aria-describedby="have-note"
+        value=${text}
+        onInput=${(e) => (setText(e.target.value), setProblem(''))}
+      />
+      <button type="submit" class="b go" disabled=${Classes.state !== 'ready'}>Add</button>
+    </div>
+    <p id="have-note" class=${problem ? 'bad' : 'hint'} role="status">${problem || 'You can paste your whole list from STARS.'}</p>
+    ${!Object.keys(m.now).length &&
+    plans.length > 0 &&
+    html`<div class="lk use">
+      ${plans.map(([got, i]) => html`<button type="button" class="b" key=${i} onClick=${() => add(got)}>Use Plan ${i + 1}</button>`)}
+    </div>`}
+  </form>`;
+}
+
+const timesText = (slots) => {
+  const own = slots.filter((s) => s.kind !== 'LEC');
+  return (own.length ? own : slots).map((s) => `${KIND_NAMES[s.kind] || 'Class'} ${DAY_SHORT[s.d]} ${clock(s.s)}${weeksIn(s.w) < 9 ? `, ${weeksText(s.w)}` : ''}`).join('. ');
+};
+
+function NowList({ plan, state }) {
+  const m = movesOf(plan);
+  return Object.entries(m.now).map(([code, no]) => {
+    const course = Classes.get(code);
+    if (!course) return null;
+    const index = course.idx.find((x) => x.no === no),
+      swap = SWAP_ONLY.test(code),
+      one = course.idx.length < 2,
+      how = m.how[code] || (swap ? 'keep' : '');
+    const options = swap
+      ? [['keep', 'Keep this index'], ['any', 'Swap if needed'], ['move', 'Swap to another index']]
+      : one
+        ? [['', 'Keep this index'], ['drop', 'Drop this course']]
+        : [['', 'Move if needed'], ['keep', 'Keep this index'], ['move', 'Move to another index'], ['drop', 'Drop this course']];
+    const moving = how === 'move' || how.startsWith('to:');
+    return html`<div class=${'crs mov' + (how === 'drop' ? ' dropd' : '')} key=${code}>
+      <div class="crt">
+        <h4><${Swatch} color=${category(courseType(course, state).cat).color} />${code}</h4>
+        <span>${course.au} AU</span>
+        <button type="button" class="rm" aria-label=${`Take ${code} off this list`} onClick=${() => wantMoves((x) => ({ now: without(x.now, code), how: without(x.how, code) }))}><${Icon} name="cross" /></button>
+      </div>
+      <p>${course.name}</p>
+      <div class="two">
+        <label>Your index
+          <select value=${index ? no : ''} onChange=${(e) => wantMoves((x) => ({ now: { ...x.now, [code]: e.target.value } }))}>
+            ${!index && html`<option value="">Choose</option>`}
+            ${course.idx.map((x) => html`<option value=${x.no}>${x.no}</option>`)}
+          </select>
+        </label>
+        <label>What to do
+          <select value=${moving ? 'move' : how} onChange=${(e) => wantMoves((x) => ({ how: e.target.value ? { ...x.how, [code]: e.target.value } : without(x.how, code) }))}>
+            ${options.map(([value, name]) => html`<option value=${value}>${name}</option>`)}
+          </select>
+        </label>
+      </div>
+      ${moving &&
+      index &&
+      html`<label class="ixs">Which index?
+        <select value=${how.startsWith('to:') ? how : 'move'} onChange=${(e) => wantMoves((x) => ({ how: { ...x.how, [code]: e.target.value } }))}>
+          <option value="move">Any other time</option>
+          ${course.idx.filter((x) => x.no !== no).map((x) => html`<option value=${'to:' + x.no}>${x.no}: ${timesText(x.slots)}</option>`)}
+        </select>
+      </label>`}
+      ${index ? html`<small>${timesText(index.slots)}</small>` : html`<small class="no-go">Choose your index to go on</small>`}
+      ${swap && html`<small>NTU places you in this course. You can only swap it with another student.</small>`}
+    </div>`;
+  });
+}
+
+function AddList({ plan, state }) {
+  const m = movesOf(plan),
+    codes = [...Object.keys(m.now), ...m.add];
+  return m.add.map((code, i) => {
+    const course = Classes.get(code);
+    if (!course) return null;
+    const check = canTake(course, state, codes);
+    return html`<div class="crs" key=${code}>
+      <div class="crt">
+        <h4><${Swatch} color=${category(courseType(course, state).cat).color} />${code}</h4>
+        <span>${course.au} AU</span>
+        <button type="button" class="rm" aria-label=${'Remove ' + code} onClick=${() => wantMoves((x) => ({ add: x.add.filter((c) => c !== code) }))}><${Icon} name="cross" /></button>
+      </div>
+      <p>${course.name}</p>
+      ${m.add.length > 1 &&
+      html`<small>Choice ${i + 1} on your waitlist.${' '}${i > 0 && html`<button type="button" class="u" aria-label=${`Move ${code} up`} onClick=${() => setMoves((x) => ({ add: x.add.map((c, n) => (n === i - 1 ? x.add[i] : n === i ? x.add[i - 1] : c)) }))}>Move up</button>`}</small>`}
+      ${!course.idx.length && html`<small>No class times, so it fits any timetable</small>`}
+      ${SWAP_ONLY.test(code) && html`<small class="no-go"><${Icon} name="alert" size="16" />NTU places students in this course, so you can't add it yourself</small>`}
+      ${check.why && html`<small class=${check.ok ? '' : 'no-go'}>${!check.ok && html`<${Icon} name="alert" size="16" />`}${check.why}</small>`}
+    </div>`;
+  });
+}
+
+// ---- The steps ----
+
+function CopyNumber({ text }) {
+  const [done, setDone] = useState(false);
+  const copy = () => copyText(text).then((ok) => ok && (setDone(true), setTimeout(() => setDone(false), 2000)));
+  return html`<button type="button" class="cpy" aria-label=${done ? text + ' copied' : 'Copy ' + text} onClick=${copy}>${text}<${Icon} name=${done ? 'check' : 'copy'} size=${15} /></button>`;
+}
+
+// Marks a step as done: what the student has now changes, and the rest of the steps stay the same.
+function finish(step, way) {
+  setMoves((m) => {
+    const from = step.from ? step.from.nos[0] : '',
+      to = step.to ? step.to.nos[0] : '';
+    return {
+      goal: way.week ? way.week.got : {},
+      now: to ? { ...m.now, [step.code]: to } : without(m.now, step.code),
+      how: without(m.how, step.code),
+      add: step.risk ? [step.code, ...m.add] : m.add.filter((c) => c !== step.code),
+      done: [...m.done, { type: step.type, code: step.code, from, to, how: m.how[step.code] || '' }],
+    };
+  });
+}
+function undo() {
+  setMoves((m) => {
+    const last = m.done[m.done.length - 1];
+    return {
+      now: last.from ? { ...m.now, [last.code]: last.from } : without(m.now, last.code),
+      how: last.how ? { ...m.how, [last.code]: last.how } : without(m.how, last.code),
+      add: last.type === 'add' ? [...m.add, last.code] : m.add.filter((c) => c !== last.code),
+      done: m.done.slice(0, -1),
+    };
+  });
+}
+const madeText = (d) =>
+  d.type === 'add' ? `Added ${d.code} ${d.to}` : d.type === 'drop' ? `Dropped ${d.code} ${d.from}` : `${d.type === 'swap' ? 'Swapped' : 'Moved'} ${d.code} from ${d.from} to ${d.to}`;
+
+function Step({ step, n, steps, rank, ready, onDone, onFull }) {
+  const to = step.to && step.to.nos[0],
+    same = step.to ? step.to.nos.slice(1, 5) : [],
+    later = steps.slice(n).find((s) => s.to && step.from && choicesClash(s.to, step.from));
+  const title = {
+    move: html`Move ${step.code} to <${CopyNumber} text=${to} />${step.stop && ' for now'}`,
+    swap: html`Swap ${step.code} to <${CopyNumber} text=${to} />`,
+    add: html`Add ${step.code} <${CopyNumber} text=${to} />`,
+    drop: html`Drop ${step.code}`,
+  }[step.type];
+  const note = {
+    move: step.stop
+      ? `This makes room for step ${n + 1}. You move it again later.`
+      : `Use Change Index Number. If it's full, you keep ${step.from && step.from.nos[0]}.`,
+    swap: html`Find a student with this index who wants yours. <a class="u" href="https://ntumods.com/index-marketplace" target="_blank" rel="noopener noreferrer">NTUMods has a swap page</a>. Never send anyone your password.`,
+    add: `It goes on the waitlist${rank ? ` as choice ${rank}` : ''}, and NTU gives out places daily. Wait until you get it.`,
+    drop: step.risk
+      ? `The old and new index block each other's way, so you have to drop it first. You could lose your place.`
+      : later
+        ? `It clashes with ${later.code}, so it has to go first. You may not get this place back.`
+        : steps.length > 1
+          ? 'Do this last, so you keep your place until the rest is done.'
+          : 'You may not get this place back.',
+  }[step.type];
+  return html`<li class=${step.risk || (step.type === 'drop' && later) ? 'rk' : ''}>
+    <span class="no" aria-hidden="true">${n}</span>
+    <div>
+      <h3>${title}</h3>
+      <p>${note}</p>
+      ${step.to && html`<p class="t2 sm">${timesText(step.to.slots)}${same.length > 0 ? `. Same times: ${same.join(', ')}` : ''}</p>`}
+      <div class="lk">
+        <button type="button" class=${'b' + (ready ? ' go' : '')} disabled=${!ready} onClick=${onDone}>Done</button>
+        ${step.to && step.type !== 'swap' && html`<button type="button" class="b" onClick=${onFull}>${to} is full</button>
+          <a class="u" href=${PLACES_PAGE + step.code} target="_blank" rel="noopener noreferrer" aria-label=${`See places left in ${step.code} on NTUMods`}>See places left</a>`}
+      </div>
+    </div>
+  </li>`;
+}
+
+function Changes({ plan, state, answer }) {
+  const m = movesOf(plan),
+    { way, ways, why, courses } = answer;
+  const top = useRef();
+  if (answer.missing && answer.missing.length)
+    return html`<div class="res none"><h2>Choose your index for ${joinWords(answer.missing)}</h2><p class="t2">You can see your index number in STARS, under Check/Print Courses Registered.</p></div>`;
+  if (!Object.keys(m.now).length && !m.add.length)
+    return html`<div class="res none">
+      <h2>Your changes show up here</h2>
+      <p class="t2">Add the indexes you have now, then say what you want to change. You get the fewest changes that work, in an order that keeps your places.</p>
+    </div>`;
+  if (!courses || (answer.busy && !courses.length)) return html`<div class="res"><p class="t2" role="status">Working out your changes</p></div>`;
+
+  const release = (code) => wantMoves((x) => ({ how: { ...x.how, [code]: SWAP_ONLY.test(code) ? 'any' : '' }, add: x.add }));
+  if (!way)
+    return html`<div class=${'res' + (answer.busy ? ' wait' : '')}>
+      ${why && html`<p class="warn">${why.text}</p>
+        <div class="lk out">
+          ${why.codes.filter((c) => m.how[c] === 'keep' || (SWAP_ONLY.test(c) && !m.how[c])).map((c) => html`<button type="button" class="b" key=${c} onClick=${() => release(c)}>Let ${c} ${SWAP_ONLY.test(c) ? 'swap' : 'move'}</button>`)}
+          ${why.codes.filter((c) => (plan.full[c] || []).length).map((c) => html`<button type="button" class="b" key=${'f' + c} onClick=${() => Store.setPlan((p) => ({ full: { ...p.full, [c]: [] } }))}>Use full indexes of ${c} again</button>`)}
+          ${why.codes.filter((c) => m.add.includes(c)).map((c) => html`<button type="button" class="b" key=${'a' + c} onClick=${() => wantMoves((x) => ({ add: x.add.filter((o) => o !== c) }))}>Leave out ${c}</button>`)}
+          ${plan.blocked.length > 0 && html`<button type="button" class="b" onClick=${() => Store.setPlan({ blocked: [] })}>Stop keeping times free</button>`}
+        </div>`}
+    </div>`;
+
+  const { steps, week } = way,
+    n = steps.length,
+    after = week ? Object.keys(week.got) : [],
+    au = (codes) => round1(codes.reduce((sum, c) => sum + Classes.get(c).au, 0)),
+    before = au(Object.keys(m.now)),
+    colors = Object.fromEntries(courses.map((c) => [c.code, colorOf(courseType(Classes.get(c.code), state))]));
+  const isHere = (w) => w.week && week && samePicks(w.week.got, week.got);
+  const other = ways.filter((w) => w.week && !isHere(w)),
+    counts = [...new Set(other.map((w) => w.steps.length))].sort((a, b) => a - b),
+    frame = frameOf(ways.filter((w) => w.week).flatMap((w) => w.week.slots).filter((s) => weeksIn(s.w) >= 3));
+  // A step can be ticked early if its class already fits, since waitlists don't always come through in order.
+  const held = courses.filter((c) => c.now).map((c) => c.now),
+    canDo = (step, i) => !i || (step.to ? fitsWith(step.to, held) : steps.slice(0, i).every((s) => s.type === 'drop'));
+  const finished = !n && m.done.length > 0;
+  const full = (step) =>
+    Store.setPlan((p) => ({
+      moves: { ...movesOf(p), goal: null },
+      full: { ...p.full, [step.code]: [...(p.full[step.code] || []), step.to.nos[0]] },
+    }));
+  const save = () => {
+    const list = after.map((c) => Classes.get(c)).map((c) => ({ ...c, cat: courseType(c, state).cat, on: true }));
+    Store.setPlan({ semester: Classes.semester, sample: false, courses: list, keep: {} });
+    saveWeek(0, week.got);
+  };
+  const saved = week && plan.saved && samePicks(plan.saved.got, week.got) && plan.courses.length === after.length;
+
+  return html`<div class=${'res' + (answer.busy ? ' wait' : '')} aria-busy=${String(Boolean(answer.busy))} ref=${top}>
+    <${ExamWarnings} plan=${{ semester: Classes.semester }} codes=${after} onLeave=${(c) => (m.add.includes(c) ? wantMoves((x) => ({ add: x.add.filter((o) => o !== c) })) : wantMoves((x) => ({ how: { ...x.how, [c]: 'drop' } })))} />
+    <p class="cnt" aria-live="polite">
+      <strong>${n}</strong>
+      <span>${finished ? 'changes left. You have made them all' : !n ? 'changes needed. Your timetable already works' : n === 1 ? 'change gets you there' : 'changes get you there'}</span>
+    </p>
+    ${way.risky && html`<p class="warn">There's no order that keeps all your places. Ask your school before you drop anything.</p>`}
+    ${n > 0 &&
+    html`<section class="stps" aria-label="Your steps, in order">
+      <ol>
+        ${steps.map((step, i) => html`<${Step} key=${step.type + step.code + (step.to ? step.to.nos[0] : '')} ...${{ step, steps }} n=${i + 1} rank=${m.add.length > 1 ? m.add.indexOf(step.code) + 1 : 0} ready=${canDo(step, i)} onDone=${() => finish(step, way)} onFull=${() => full(step)} />`)}
+      </ol>
+      ${au(after) > before && html`<p class="t2 sm">You go from ${before} AU to ${au(after)} AU. Check your maximum in STARS.</p>`}
+      <p class="t2 sm">Places can go at any time. NTUMods shows what's left, and STARS has the final say.</p>
+    </section>`}
+    ${m.done.length > 0 &&
+    html`<section class="dn">
+      <h3>Done</h3>
+      <ul>${m.done.map((d) => html`<li><${Icon} name="check" size=${16} />${madeText(d)}</li>`)}</ul>
+      <button type="button" class="u" onClick=${undo}>Undo the last one</button>
+    </section>`}
+    ${week &&
+    html`<section class="best" aria-labelledby="h-new">
+      <div class="bx1">
+        <h2 id="h-new">${n ? 'Your new week' : 'Your week'}</h2>
+        <p>${offText(week)}. ${hoursText(week)}.</p>
+        <${IndexList} picks=${after.map((c) => [c, week.got[c]])} />
+        <${StarsLink} look="wh" />
+        <button type="button" class="b ol" aria-disabled=${String(Boolean(saved))} onClick=${() => !saved && save()}>${saved ? 'Saved as Plan 1' : 'Save as Plan 1'}</button>
+      </div>
+      <${SavedWeek} ...${{ week, colors, plan }} fixed />
+    </section>`}
+    ${counts.length > 0 && html`<h2 class="oth2">Other ways</h2>`}
+    ${counts.map((count) => html`<section class="grp" key=${count}>
+      <div class="gh">
+        <h3>${count ? plural(count, 'change') : 'No changes'}</h3>
+        ${count > n && html`<span class="t2">for a better week</span>`}
+      </div>
+      <div class="cards">
+        ${other.filter((w) => w.steps.length === count).slice(0, 6).map((w) => html`<${WeekCard} key=${w.week.id} week=${w.week} ...${{ colors, frame }} vary=${w.steps.filter((s) => s.to).map((s) => s.code)} blocked=${plan.blocked} onOpen=${() => (setMoves({ goal: w.week.got }), top.current.scrollIntoView({ behavior: 'smooth' }))} />`)}
+      </div>
+    </section>`)}
+  </div>`;
+}
+
+function AddDrop({ state }) {
+  const { plan } = state,
+    m = movesOf(plan),
+    answer = useChanges(plan);
+  if (Classes.state !== 'ready') return html`<p class="t2" role="status">${Classes.state === 'failed' ? '' : "Opening NTU's class list"}</p>`;
+  const have = Object.keys(m.now),
+    au = round1(have.reduce((sum, c) => sum + ((Classes.get(c) || {}).au || 0), 0));
+  return html`<div class="g2 ad">
+    <div class="ctl">
+      <section class="mine">
+        <div class="hd">
+          <h2>Your indexes</h2>
+          ${have.length > 0 && html`<span class="t2 sm">${plural(have.length, 'course')}, ${au} AU</span>`}
+        </div>
+        <${NowBox} plan=${plan} />
+        <${NowList} ...${{ plan, state }} />
+        ${have.length > 0 && html`<button type="button" class="u clr" onClick=${() => setMoves(blankMoves())}>Clear all</button>`}
+      </section>
+      <section class="mine">
+        <div class="hd"><h2>Courses to add</h2></div>
+        <${CourseBox}
+          state=${state}
+          where="on this page"
+          has=${(code) => m.add.includes(code) || code in m.now}
+          onAdd=${(codes) => wantMoves((x) => ({ add: [...x.add, ...codes] }))}
+        />
+        <${AddList} ...${{ plan, state }} />
+      </section>
+      ${answer.way && have.length > 0 && html`<button type="button" class="b go jump" onClick=${() => document.querySelector('.ad .cnt').scrollIntoView({ behavior: 'smooth' })}>See your changes</button>`}
+      <${Filters} plan=${plan} costs=${[]} change=${(c) => Store.setPlan((p) => ({ ...c, moves: { ...movesOf(p), goal: null } }))} oneOffs />
+    </div>
+    <${Changes} ...${{ plan, state, answer }} />
+  </div>`;
+}
