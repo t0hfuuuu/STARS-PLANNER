@@ -170,6 +170,12 @@ function whyNoChange(courses, blockedOut) {
   return { text: 'These courses clash as a group, though any two of them can fit.', codes: [] };
 }
 
+// Is there any timetable at all for these courses?
+function* canFit(courses) {
+  const lists = courses.filter((c) => !c.drop).map((c) => [...(c.now && c.stay !== false ? [c.now] : []), ...c.others]);
+  return !lists.length || (yield* countAll(lists, 40000)).total > 0;
+}
+
 // Finds index numbers in pasted text. NTU never uses the same index number for two courses in a semester.
 // Course codes without an index come back too, so the student can choose the index.
 function readIndexes(text) {
