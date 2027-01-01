@@ -6899,3 +6899,325 @@ kbd {
     top: 20px;
   }
 }
+/* your week: is this the locked plan, or just looking? */
+.lkb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #eef0f3;
+}
+.lkb p {
+  flex: 1 1 240px;
+  margin: 0;
+  line-height: 1.45;
+}
+.lkb b {
+  font-weight: 600;
+}
+.lkb.on {
+  background: var(--navy);
+  color: #fff;
+}
+.lkb.on .u {
+  color: #fff;
+}
+.lkb .lk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lkb .b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.p-planner .side .nmy {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #ffe08a;
+  color: #3d2a00;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.slots li b svg {
+  vertical-align: -2px;
+}
+.best .oth1 {
+  padding-top: 10px;
+  font-size: 15px;
+}
+.best .oth1 {
+  line-height: 1.5;
+}
+.best .oth1 .u {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  line-height: inherit;
+  color: #fff;
+}
+@media (max-width: 560px) {
+  .lkb .lk,
+  .lkb .b {
+    width: 100%;
+  }
+  .lkb.on p {
+    flex-basis: 180px;
+  }
+}
+/* add/drop: back to the plan, and the two timetables side by side */
+.aim {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #fff;
+}
+.aim button {
+  min-height: 42px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--tx);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.aim button:hover {
+  background: var(--bg);
+}
+.aim button[aria-pressed="true"] {
+  background: var(--navy);
+  color: #fff;
+}
+.aim.sm {
+  background: #eef0f3;
+}
+.aim.sm button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+.aim + .cnt,
+.aim + .fixes {
+  margin-top: 20px;
+}
+.ad .exc + .aim {
+  margin-top: 4px;
+}
+.cmp {
+  margin-top: 20px;
+  padding: 20px 24px;
+  border-radius: 8px;
+  background: #fff;
+}
+.cmh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.cmp h2 {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.cm2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  padding-top: 16px;
+}
+.cmp figure {
+  margin: 0;
+}
+.cmp figcaption {
+  padding-bottom: 8px;
+  font-weight: 600;
+}
+.p-planner .cmp .days {
+  display: grid;
+  margin: 0;
+  padding: 0 0 6px 50px;
+}
+.cwr {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+}
+.chr {
+  display: grid;
+  grid-auto-rows: 30px;
+  padding-top: 1px;
+}
+.chr span {
+  align-self: center;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--t2);
+}
+.p-planner .cmp .days span {
+  padding: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--t2);
+}
+.cw {
+  position: relative;
+  height: calc(var(--rows) * 30px);
+  overflow: hidden;
+  border: 1px solid #d3d9e1;
+  border-radius: 8px;
+  background:
+    linear-gradient(to right, #e3e7ec 1px, transparent 1px) 0 0 / calc(100% / var(--days)) 100%,
+    linear-gradient(to bottom, #e3e7ec 1px, transparent 1px) 0 0 / 100% 30px,
+    #fff;
+}
+.cw .s {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  background-clip: padding-box;
+  font-size: 12px;
+  line-height: 1.1;
+}
+.cw .s b {
+  font-weight: 600;
+}
+.cw .half {
+  font-size: 11px;
+  writing-mode: vertical-rl;
+}
+.cw .eq,
+.ckey .eq {
+  background-color: #d5efe2;
+  color: #0a4d36;
+}
+.cw .new,
+.ckey .new {
+  background-color: var(--red);
+  color: #fff;
+}
+.cw .was {
+  color: #a30c2e;
+}
+.cw .was::before,
+.ckey .was {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border: 1.5px dashed var(--red);
+  border-radius: 5px;
+}
+.cw .was::before {
+  background: #fdeef1;
+  z-index: -1;
+}
+.cw .was {
+  isolation: isolate;
+}
+.ckey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+  padding: 14px 0 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--t2);
+}
+.ckey li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ckey i {
+  position: static;
+  width: 18px;
+  height: 14px;
+  border-radius: 4px;
+}
+.ckey .was {
+  position: static;
+  background: #fdeef1;
+}
+.swp {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #fff3d6;
+  color: #4a3300;
+  line-height: 1.5;
+}
+.swp .u {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  line-height: inherit;
+}
+.crs small.asp {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #0c5c42;
+  font-weight: 600;
+}
+.crs small.off1 {
+  color: #a30c2e;
+  font-weight: 500;
+}
+@media (max-width: 700px) {
+  .cmp {
+    padding: 18px 16px;
+  }
+  .cm2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aim {
+    display: flex;
+  }
+  .aim button {
+    flex: 1 1 40%;
+    justify-content: center;
+    padding: 8px 6px;
+    text-align: center;
+    font-size: 14px;
+  }
+}
+@media (max-width: 560px) {
+  .aim.sm {
+    width: 100%;
+  }
+  .aim.sm button {
+    font-size: 13.5px;
+    white-space: nowrap;
+  }
+  .p-planner .cmp .days {
+    padding-left: 46px;
+  }
+  .cwr {
+    grid-template-columns: 46px minmax(0, 1fr);
+  }
+  .chr span {
+    font-size: 10.5px;
+  }
+  .cw .s {
+    border-width: 1.5px;
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
+}
