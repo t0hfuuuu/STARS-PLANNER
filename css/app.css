@@ -7116,33 +7116,21 @@ kbd {
 .cmp .wks {
   padding-top: 8px;
 }
+/* red goes, navy is new, grey stays the same */
 .cw .eq,
 .ckey .eq {
-  background-color: #d5efe2;
-  color: #0a4d36;
+  background-color: #e6eaf0;
+  color: #47536a;
 }
-.cw .new,
-.ckey .new {
+.cw .was,
+.ckey .was {
   background-color: var(--red);
   color: #fff;
 }
-.cw .was {
-  color: #a30c2e;
-}
-.cw .was::before,
-.ckey .was {
-  content: "";
-  position: absolute;
-  inset: 1px;
-  border: 1.5px dashed var(--red);
-  border-radius: 5px;
-}
-.cw .was::before {
-  background: #fdeef1;
-  z-index: -1;
-}
-.cw .was {
-  isolation: isolate;
+.cw .new,
+.ckey .new {
+  background-color: var(--navy);
+  color: #fff;
 }
 .ckey {
   display: flex;
@@ -7164,10 +7152,6 @@ kbd {
   width: 18px;
   height: 14px;
   border-radius: 4px;
-}
-.ckey .was {
-  position: static;
-  background: #fdeef1;
 }
 .swp {
   margin-top: 14px;
@@ -7387,29 +7371,13 @@ kbd {
     padding: 18px 16px;
   }
 }
-/* add/drop: before and after one step. Navy, so it isn't mixed up with the plan's green and red */
+/* add/drop: before and after one step */
 .p-planner .cmp.one {
   margin-top: 18px;
   padding: 0;
 }
 .cmp.one .cm2 {
   padding-top: 0;
-}
-.mv .eq {
-  background-color: #e6eaf0;
-  color: #47536a;
-}
-.mv .new {
-  background-color: var(--navy);
-  color: #fff;
-}
-.mv .was {
-  color: var(--navy);
-}
-.mv .was::before,
-.ckey.mv .was {
-  border-color: var(--navy);
-  background: #f2f5fa;
 }
 @media (max-width: 700px) {
   .stps .cmp.one {
@@ -7425,4 +7393,68 @@ kbd {
     background: linear-gradient(#f2f5fa, #f2f5fa) center / calc(100% + 16px) 100% no-repeat;
     box-shadow: -8px 0 0 #f2f5fa, 8px 0 0 #f2f5fa;
   }
+}
+/* add/drop: course codes and index numbers stand out in a sentence */
+.cdx {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.swp .cdx {
+  color: #2b1d00;
+}
+.stps p .cdx {
+  font-weight: 600;
+}
+.stps h3 b {
+  font-weight: 700;
+}
+.stps h3 {
+  font-weight: 500;
+}
+/* add/drop: the index they got and the one to change to, marked the same way as in the timetables */
+.ixp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding-top: 4px;
+}
+.ix {
+  padding: 3px 9px;
+  border: 1.5px solid transparent;
+  border-radius: 7px;
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: default;
+}
+.ix b {
+  font-weight: 700;
+}
+.ix.was {
+  background: var(--red);
+  color: #fff;
+}
+.ix.new {
+  background: var(--navy);
+  color: #fff;
+}
+.ix.eq {
+  background: #e6eaf0;
+  color: #16213a;
+}
+.ix:hover {
+  outline: 3px solid #142a57;
+  outline-offset: 2px;
+}
+.ixp small.asp {
+  padding: 0;
+}
+.cmp figcaption::after {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 14px;
 }
