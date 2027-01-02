@@ -162,6 +162,9 @@ function useChanges(plan) {
   return answer;
 }
 
+// Makes course codes and index numbers bold, so they stand out in a sentence
+const boldCodes = (text) => String(text).split(/\b([A-Z]{2}\d{4}[A-Z]?|\d{5})\b/).map((part, i) => (i % 2 ? html`<b class="cdx">${part}</b>` : part));
+
 // ---- What the student has now ----
 
 function NowBox({ plan }) {
@@ -281,7 +284,7 @@ function FullNote({ plan, code }) {
 }
 
 // Each course is one line, so the whole list fits beside the timetable. Edit or Change opens the choices.
-function NowList({ plan, state }) {
+function NowList({ plan, state, next }) {
   const [open, setOpen] = useState('');
   const m = movesOf(plan),
     toPlan = aimsAtPlan(plan);
@@ -301,18 +304,20 @@ function NowList({ plan, state }) {
         : [['', planned && !sameTimes(planned, mine) ? 'Match my plan' : 'Move if needed'], ['keep', 'Keep this index'], ['move', 'Move to another index'], ['drop', 'Drop this course']];
     const moving = how === 'move' || how.startsWith('to:');
     if (index && open !== code) {
-      const asked = how === 'drop' ? 'You want to drop this' : moving ? (swap ? 'Swap is in your steps' : 'You want to move this') : how === 'keep' && !swap ? 'You want to keep this index' : '';
+      const asked = how === 'drop' ? '' : moving ? (swap ? 'Swap is in your steps' : 'You want to move this') : how === 'keep' && !swap ? 'You want to keep this index' : '';
+      const to = next ? next[code] || '' : no,
+        stays = to === no;
       return html`<div class="crs one" key=${code} data-course=${code}>
         <div class="crt">
           <h4>${code}</h4>
-          <span>${no}</span>
           <button type="button" class="u" aria-label=${(toPlan ? 'Edit ' : 'Change ') + code} onClick=${() => setOpen(code)}>${toPlan ? 'Edit' : 'Change'}</button>
         </div>
-        ${!toPlan
-          ? html`<small>${timesText(index.slots)}</small>`
-          : sameTimes(planned, mine)
-          ? html`<small class="asp"><${Icon} name="check" size=${15} />As planned</small>`
-          : html`<small class="off1">${planned ? 'You planned ' + planned.nos[0] : 'Not in your plan'}</small>`}
+        <div class="ixp">
+          <span class=${'ix ' + (stays ? 'eq' : 'was')} data-week="got" data-no=${no}>${m.done.some((d) => d.code === code) ? 'Now' : 'Got'} <b>${no}</b></span>
+          ${!stays && (to ? html`<span class="ix new" data-week="new" data-no=${to}>Change to <b>${to}</b></span>` : html`<small>Drop</small>`)}
+          ${stays && toPlan && (sameTimes(planned, mine) ? html`<small class="asp"><${Icon} name="check" size=${15} />As planned</small>` : html`<small>No change</small>`)}
+        </div>
+        ${!toPlan && html`<small>${timesText(index.slots)}</small>`}
         ${asked && html`<small>${asked}</small>`}
         <${FullNote} ...${{ plan, code }} />
       </div>`;
@@ -351,7 +356,7 @@ function NowList({ plan, state }) {
       (sameTimes(planned, mine)
         ? html`<small class="asp"><${Icon} name="check" size=${15} />As planned</small>`
         : planned
-          ? html`<small class="off1">You planned ${planned.nos[0]}: ${timesText(planned.slots)}</small>`
+          ? html`<small class="off1">${boldCodes(`You planned ${planned.nos[0]}: ${timesText(planned.slots)}`)}</small>`
           : html`<small class="off1">Not in your plan</small>`)}
       <${FullNote} ...${{ plan, code }} />
       ${swap && html`<small>NTU places you in this course. You can only swap it with another student.</small>`}
@@ -360,7 +365,7 @@ function NowList({ plan, state }) {
   });
 }
 
-function AddList({ plan, state }) {
+function AddList({ plan, state, next }) {
   const m = movesOf(plan),
     adds = addsOf(plan),
     codes = [...Object.keys(m.now), ...adds];
@@ -375,6 +380,7 @@ function AddList({ plan, state }) {
         <button type="button" class="rm" aria-label=${'Remove ' + code} onClick=${() => leaveOut([code])}><${Icon} name="cross" /></button>
       </div>
       <p>${course.name}</p>
+      ${next && next[code] && html`<div class="ixp"><span class="ix new" data-week="new" data-no=${next[code]}>Add <b>${next[code]}</b></span></div>`}
       ${!m.add.includes(code) && html`<small class="off1">In your plan, but you didn't get it</small>`}
       ${adds.length > 1 &&
       html`<small>Choice ${i + 1} on your waitlist.${' '}${i > 0 && html`<button type="button" class="u" aria-label=${`Move ${code} up`} onClick=${() => setMoves({ add: adds.map((c, n) => (n === i - 1 ? adds[i] : n === i ? adds[i - 1] : c)) })}>Move up</button>`}</small>`}
@@ -432,10 +438,10 @@ function Step({ step, n, steps, rank, ready, open, weeks, frame, onOpen, onDone,
     risk = step.risk || (step.type === 'drop' && later),
     number = open ? html`<${CopyNumber} text=${to} />` : html`<b>${to}</b>`;
   const title = {
-    move: html`Change ${step.code} from ${step.from && step.from.nos[0]} to ${number}${step.stop && ' for now'}`,
-    swap: html`Swap ${step.code} to ${number}`,
-    add: html`Add ${step.code} ${number}`,
-    drop: html`Drop ${step.code}`,
+    move: html`Change <b>${step.code}</b> from ${step.from && step.from.nos[0]} to ${number}${step.stop && ' for now'}`,
+    swap: html`Swap <b>${step.code}</b> to ${number}`,
+    add: html`Add <b>${step.code}</b> ${number}`,
+    drop: html`Drop <b>${step.code}</b>`,
   }[step.type];
   const note = {
     move: step.stop
@@ -455,7 +461,7 @@ function Step({ step, n, steps, rank, ready, open, weeks, frame, onOpen, onDone,
     <span class="no" aria-hidden="true">${n}</span>
     <div>
       <h3>${title}${!open && html`<button type="button" class="u" aria-label=${`See step ${n}`} onClick=${onOpen}>See timetable</button>`}</h3>
-      ${(open || risk || step.stop) && html`<p>${note}</p>`}
+      ${(open || risk || step.stop) && html`<p>${typeof note === 'string' ? boldCodes(note) : note}</p>`}
       ${step.to && html`<p class="t2 sm">${timesText(step.to.slots)}${open && same.length > 0 ? `. Same times: ${same.join(', ')}` : ''}</p>`}
       ${open &&
       html`<div class="lk">
@@ -464,7 +470,7 @@ function Step({ step, n, steps, rank, ready, open, weeks, frame, onOpen, onDone,
           <a class="u" href=${PLACES_PAGE + step.code} target="_blank" rel="noopener noreferrer" aria-label=${`See places left in ${step.code} on NTUMods`}>See places left</a>`}
       </div>
       ${!ready && html`<p class="t2 sm">Do the steps above first.</p>`}
-      <${StepWeeks} ...${weeks} frame=${frame} />`}
+      ${steps.length > 1 && html`<${StepWeeks} step=${step} ...${weeks} frame=${frame} />`}`}
     </div>
   </li>`;
 }
@@ -494,11 +500,11 @@ const stacked = (s, frame, lane, lanes) => {
     high = parseFloat(box.height) / lanes;
   return { ...box, top: parseFloat(box.top) + lane * high + '%', height: high + '%' };
 };
-// Two small timetables side by side: what was planned, and what they have or will have. Classes that differ stand out.
-function CompareWeek({ title, slots, others, frame, lost, move }) {
+// One small timetable. Classes that leave their time, or are new, stand out. The rest are grey.
+function CompareWeek({ title, slots, others, frame, lost, week, picks = {}, legend }) {
   const match = (s) => others.some((o) => o.code === s.code && o.kind === s.kind && o.d === s.d && o.s === s.s && o.e === s.e && o.w === s.w);
   const usual = slots.filter((s) => weeksIn(s.w) >= 3);
-  return html`<figure class=${move ? 'mv' : ''}>
+  return html`<figure data-week=${week} data-picks=${week && Object.entries(picks).map(([c, no]) => c + ':' + no).join(' ')}>
     <figcaption>${title}</figcaption>
     <div class="days" style=${dayGrid(frame)} aria-hidden="true">${DAY_SHORT.slice(0, frame.days).map((d) => html`<span>${d}</span>`)}</div>
     <div class="cwr">
@@ -506,53 +512,41 @@ function CompareWeek({ title, slots, others, frame, lost, move }) {
     <div class="cw" style=${{ ...columnLines(frame), '--rows': rowsIn(frame) }}>
       ${withLanes(usual).map(({ slot: s, lane, lanes }) => {
         const same = match(s);
-        return html`<span data-slot=${s.code} class=${'s ' + (same ? 'eq' : lost ? 'was' : 'new') + (lanes > 1 ? (s.e - s.s < 80 ? ' flat' : ' half') : '')} style=${lanes > 1 && s.e - s.s < 80 ? stacked(s, frame, lane, lanes) : place(s, frame, lane, lanes)} title=${`${s.code} ${slotText(s)}${same ? '' : move ? (lost ? '. Leaves this time' : '. New time') : lost ? '. Planned, but not in this week' : '. Not what you planned'}`}><b>${s.code}</b>${lanes > 1 && s.e - s.s >= 80 && html`<small>${weeksText(s.w).replace(/ weeks$/, '').replace(/^weeks? /, 'wk ')}</small>`}</span>`;
+        return html`<span data-slot=${s.code} class=${'s ' + (same ? 'eq' : lost ? 'was' : 'new') + (lanes > 1 ? (s.e - s.s < 80 ? ' flat' : ' half') : '')} style=${lanes > 1 && s.e - s.s < 80 ? stacked(s, frame, lane, lanes) : place(s, frame, lane, lanes)} title=${`${s.code} ${slotText(s)}${same ? '' : lost ? '. Goes' : '. New'}`}><b>${s.code}</b>${lanes > 1 && s.e - s.s >= 80 && html`<small>${weeksText(s.w).replace(/ weeks$/, '').replace(/^weeks? /, 'wk ')}</small>`}</span>`;
       })}
     </div>
     </div>
+    <ul class="ckey">${legend.map(([look, text]) => html`<li key=${look}><i class=${look}></i>${text}</li>`)}</ul>
   </figure>`;
 }
 // What one step does: the week before it and the week after it
-function StepWeeks({ before, after, frame }) {
+function StepWeeks({ step, before, after, frame }) {
   const slots = (list) => list.flatMap((x) => x.slots.map((s) => ({ ...s, code: x.code })));
   const gone = slots(before),
     come = slots(after);
   return html`<div class="cmp one">
     <div class="cm2">
-      <${CompareWeek} title="Before" slots=${gone} others=${come} frame=${frame} lost move />
-      <${CompareWeek} title="After" slots=${come} others=${gone} frame=${frame} move />
+      <${CompareWeek} title=${`Before${step.from ? `: ${step.code} ${step.from.nos[0]}` : ''}`} slots=${gone} others=${come} frame=${frame} legend=${[...(step.from ? [['was', step.to ? 'Moves' : 'Goes']] : []), ['eq', 'Stays the same']]} lost />
+      <${CompareWeek} title=${`After${step.to ? `: ${step.code} ${step.to.nos[0]}` : ''}`} slots=${come} others=${gone} frame=${frame} legend=${[...(step.to ? [['new', 'New time']] : []), ['eq', 'Stays the same']]} />
     </div>
-    <ul class="ckey mv">
-      <li><i class="was"></i>Old time</li>
-      <li><i class="new"></i>New time</li>
-      <li><i class="eq"></i>Stays the same</li>
-    </ul>
   </div>`;
 }
-function Compare({ planned, now, after, notes, extra }) {
-  const [show, setShow] = useState('now');
-  const plan = measure(Object.values(planned)),
-    which = after && (show === 'after' || !now) ? after : now || after;
-  if (!which) return null;
-  const frame = frameOf([plan, now, after].filter(Boolean).flatMap((w) => w.slots).filter((s) => weeksIn(s.w) >= 3)),
-    tab = (id, text) => html`<button type="button" aria-pressed=${String(which === (id === 'after' ? after : now))} onClick=${() => setShow(id)}>${text}</button>`;
+// The week they have now beside the week after every change: moved, dropped and added classes stand out
+function Compare({ now, after, steps, started }) {
+  const moved = steps.some((s) => s.type === 'move' || s.type === 'swap'),
+    dropped = steps.some((s) => s.type === 'drop'),
+    added = steps.some((s) => s.type === 'add'),
+    slots = now ? now.slots : [],
+    later = after ? after.slots : [],
+    frame = frameOf([...slots, ...later].filter((s) => weeksIn(s.w) >= 3));
+  const shared = [slots, later].some((list) => withLanes(list.filter((s) => weeksIn(s.w) >= 3)).some((x) => x.lanes > 1));
   return html`<section class="cmp" aria-labelledby="h-cmp">
-    <div class="cmh">
-      <h2 id="h-cmp">Your plan and what you got</h2>
-      ${now && after && html`<div class="aim sm" role="group" aria-label="Compare your plan with">${tab('now', 'What you got')}${tab('after', 'After the changes')}</div>`}
-    </div>
+    <h2 id="h-cmp">Before and after</h2>
     <div class="cm2">
-      <${CompareWeek} title="What you planned" slots=${plan.slots} others=${which.slots} frame=${frame} lost />
-      <${CompareWeek} title=${which === after ? 'After the changes' : 'What you got'} slots=${which.slots} others=${plan.slots} frame=${frame} />
+      <${CompareWeek} title=${started ? 'Your timetable now' : 'What you got'} slots=${slots} others=${later} frame=${frame} week="got" picks=${now ? now.got : {}} legend=${[['was', moved && dropped ? 'Moves or dropped' : dropped ? 'Dropped' : 'Moves'], ['eq', 'Stays the same']].slice(moved || dropped ? 0 : 1)} lost />
+      <${CompareWeek} title=${`After ${plural(steps.length, 'change')}`} slots=${later} others=${slots} frame=${frame} week="new" picks=${after ? after.got : {}} legend=${[['new', moved && added ? 'New time or added' : added ? 'Added' : 'New time'], ['eq', 'Stays the same']].slice(moved || added ? 0 : 1)} />
     </div>
-    <ul class="ckey">
-      <li><i class="eq"></i>Same as planned</li>
-      <li><i class="was"></i>Planned, but missing</li>
-      <li><i class="new"></i>Not what you planned</li>
-    </ul>
-    ${[plan, which].some((w) => withLanes(w.slots.filter((s) => weeksIn(s.w) >= 3)).some((x) => x.lanes > 1)) && html`<p class="t2 sm wks">Two classes in one slot run in different weeks, such as odd and even, so they don't clash.</p>`}
-    ${extra.map((c) => html`<p class="swp">${c} wasn't in your plan. <button type="button" class="u" onClick=${() => wantMoves((x) => ({ how: { ...x.how, [c]: 'drop' } }))}>Drop it</button></p>`)}
-    ${notes}
+    ${shared && html`<p class="t2 sm wks">Two classes in one slot run in different weeks, such as odd and even, so they don't clash.</p>`}
   </section>`;
 }
 
@@ -575,11 +569,11 @@ function Changes({ plan, state, answer }) {
         ? html`<h2>Get back to the timetable you planned</h2>
             <ol>
               <li><b>Add what STARS gave you.</b> In STARS, open Check/Print Courses Registered and take a screenshot.</li>
-              <li><b>See what's different.</b> You get your plan and your real timetable side by side.</li>
+              <li><b>See what changes.</b> You get your timetable now and your new one side by side.</li>
               <li><b>Make the changes one at a time.</b> Each step tells you what to do in STARS.</li>
             </ol>`
         : html`<h2>Lock in your plan first</h2>
-            <p>This page compares what STARS gave you with the timetable you planned, so it needs your plan.</p>
+            <p>This page gets you back to the timetable you planned, so it needs your plan.</p>
             <div class="lk"><a class="b go" href=${plan.courses.length ? '#/planner/week' : '#/planner'}>${plan.courses.length ? 'Choose my timetable' : 'Make my plan'}</a></div>
             <p class="t2">No plan? Add your indexes anyway, then choose what to move, drop or add.</p>`}
     </div>`;
@@ -605,7 +599,7 @@ function Changes({ plan, state, answer }) {
       <${Aim} plan=${plan} hasPlan=${hasPlan} />
       <section class="fixes">
         <h2>These courses don't fit together yet</h2>
-        ${why && html`<p>${why.text}</p>`}
+        ${why && html`<p>${boldCodes(why.text)}</p>`}
         ${total > TOO_MANY &&
         html`<p class="warn">You have ${count} courses and ${total} AU here, which is too many for one semester. Two lists may have been mixed up.</p>
           <div class="lk"><button type="button" class="b go" onClick=${() => setMoves(blankMoves())}>Clear all and start again</button></div>`}
@@ -649,15 +643,15 @@ function Changes({ plan, state, answer }) {
     best = toPlan && ways[0] ? likePlan(ways[0].week) : 0,
     extra = after.filter((c) => !planned[c]),
     got = Object.keys(planned).filter((c) => m.now[c] && sameTimes(pickIndex(c, m.now[c]), planned[c])).length,
-    swaps = codes.filter((c) => SWAP_ONLY.test(c) && m.now[c] && !m.how[c] && !sameTimes(pickIndex(c, m.now[c]), planned[c]));
+    swaps = !toPlan ? [] : codes.filter((c) => SWAP_ONLY.test(c) && m.now[c] && !m.how[c] && !sameTimes(pickIndex(c, m.now[c]), planned[c]));
   // Planned courses that stay different, and why
   const stuck = !toPlan || like < best ? [] : codes.filter((c) => week && week.got[c] && !m.how[c] && !swaps.includes(c) && !sameTimes(pickIndex(c, week.got[c]), planned[c])).map((c) => {
     const other = after.find((x) => x !== c && choicesClash(pickIndex(x, week.got[x]), planned[c]));
-    return planned[c].nos.every((no) => (plan.full[c] || []).includes(no)) ? [c, 'You marked it as full.'] : other ? [c, `It clashes with ${other} ${week.got[other]}.`] : null;
+    return planned[c].nos.every((no) => (plan.full[c] || []).includes(no)) ? [c, 'you marked it as full.'] : other ? [c, `it clashes with ${other} ${week.got[other]}.`] : null;
   }).filter(Boolean);
   const notes = [
-    ...stuck.map(([c, text]) => html`<p class="swp">${c} can't go back to ${planned[c].nos[0]}. ${text}</p>`),
-    ...swaps.map((c) => html`<p class="swp">${c} can only go back to ${planned[c].nos[0]} if another student swaps with you. <button type="button" class="u" onClick=${() => wantMoves((x) => ({ how: { ...x.how, [c]: 'to:' + planned[c].nos[0] } }))}>Add this swap to my steps</button></p>`),
+    ...stuck.map(([c, text]) => html`<p class="swp">${boldCodes(`You planned ${c} ${planned[c].nos[0]}, but ${text}`)}</p>`),
+    ...swaps.map((c) => html`<p class="swp">${boldCodes(`You planned ${c} ${planned[c].nos[0]}. You can only get it if another student swaps with you. `)}<button type="button" class="u" onClick=${() => wantMoves((x) => ({ how: { ...x.how, [c]: 'to:' + planned[c].nos[0] } }))}>Add this swap to my steps</button></p>`),
   ];
   // Fewer changes, as long as each extra change brings another course back
   const fewer = [];
@@ -691,7 +685,9 @@ function Changes({ plan, state, answer }) {
           <strong>${n}</strong>
           <span>${finished ? 'changes left. You have made them all' : !n ? (Object.keys(m.how).length || m.add.length ? 'changes needed. Your timetable already works' : 'changes so far. Press Change beside a course, or add one') : n === 1 ? 'change gets you there' : 'changes get you there'}</span>
         </p>`}
-    ${hasPlan && html`<${Compare} ...${{ planned, now: nowWeek, after: n ? week : null, notes, extra: toPlan ? extra.filter((c) => c in m.now && !SWAP_ONLY.test(c)) : [] }} />`}
+    ${n > 0 && html`<${Compare} now=${nowWeek} after=${week} steps=${steps} started=${m.done.length > 0} />`}
+    ${notes}
+    ${toPlan && extra.filter((c) => c in m.now && !SWAP_ONLY.test(c)).map((c) => html`<p class="swp">${boldCodes(c)} wasn't in your plan. <button type="button" class="u" onClick=${() => wantMoves((x) => ({ how: { ...x.how, [c]: 'drop' } }))}>Drop it</button></p>`)}
     ${way.risky && html`<p class="warn">There's no order that keeps all your places. Ask your school before you drop anything.</p>`}
     ${n > 0 &&
     html`<section class="stps" aria-labelledby="h-stp">
@@ -715,7 +711,7 @@ function Changes({ plan, state, answer }) {
     ${m.done.length > 0 &&
     html`<section class="dn">
       <h3>Done</h3>
-      <ul>${m.done.map((d) => html`<li><${Icon} name="check" size=${16} />${madeText(d)}</li>`)}</ul>
+      <ul>${m.done.map((d) => html`<li><${Icon} name="check" size=${16} /><span>${boldCodes(madeText(d))}</span></li>`)}</ul>
       <button type="button" class="u" onClick=${undo}>Undo the last one</button>
     </section>`}
     ${week &&
@@ -756,6 +752,7 @@ function AddDrop({ state }) {
       return { moves: blankMoves(), full: Object.fromEntries(Object.entries(p.full).filter(([code]) => !here.has(code))) };
     });
   const have = Object.keys(m.now),
+    next = answer.way && (answer.way.week ? answer.way.week.got : {}), // the index each course ends up with
     own = !aimsAtPlan(plan) && (have.length > 0 || m.add.length > 0),
     au = round1(have.reduce((sum, c) => sum + ((Classes.get(c) || {}).au || 0), 0));
   return html`<div class="g2 ad">
@@ -766,7 +763,7 @@ function AddDrop({ state }) {
           ${have.length > 0 && html`<span class="t2 sm">${au} AU</span>`}
         </div>
         <${NowBox} plan=${plan} />
-        <${NowList} ...${{ plan, state }} />
+        <${NowList} ...${{ plan, state, next }} />
         ${have.length > 0 && html`<button type="button" class="u clr" onClick=${clear}>Start again</button>`}
       </section>
       ${!(own || adding || addsOf(plan).length)
@@ -779,7 +776,7 @@ function AddDrop({ state }) {
           has=${(code) => addsOf(plan).includes(code) || code in m.now}
           onAdd=${(codes) => wantMoves((x) => ({ add: [...x.add, ...codes], skip: x.skip.filter((c) => !codes.includes(c)) }))}
         />
-        <${AddList} ...${{ plan, state }} />
+        <${AddList} ...${{ plan, state, next }} />
       </section>`}
       ${(answer.way || answer.why) && have.length > 0 && html`<button type="button" class="b go jump" onClick=${() => document.querySelector('.ad .res').scrollIntoView({ behavior: 'smooth' })}>${answer.way ? 'See your changes' : 'See how to fix this'}</button>`}
       ${(own || plan.blocked.length > 0) && html`<p class="t2 sm plc">
