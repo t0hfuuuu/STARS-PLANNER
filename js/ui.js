@@ -206,8 +206,9 @@ const CategorySelect = ({ value, onChange, ...rest }) => html`<select
 </select>`;
 
 // A button that opens the file picker for a screenshot.
-// Pointing at a course in a list lights up its classes in every timetable on the page, and fades the rest.
-// Lists carry data-course and classes carry data-slot. One style rule does it, so it still holds when a timetable redraws.
+// Pointing at a course in a list lights up its classes in the timetables on the page, and fades the rest.
+// Lists carry data-course and classes carry data-slot. An index that belongs to one timetable also carries data-week and
+// data-no, and then only that timetable lights up. Style rules do it, so it still holds when a timetable redraws.
 const lightSheet = (() => {
   try {
     const sheet = new CSSStyleSheet();
@@ -217,21 +218,33 @@ const lightSheet = (() => {
     return null; // an old browser: no lighting up, and the rest works as before
   }
 })();
-let litCourse = '';
-function lightUp(code) {
-  if (!lightSheet || code === litCourse) return;
-  litCourse = code;
+let litNow = '';
+function lightUp(el) {
+  const at = el && el.closest && el.closest('[data-course]'),
+    index = at && el.closest('[data-no]'),
+    code = at && /^[A-Z0-9]+$/.test(at.dataset.course) ? at.dataset.course : '',
+    week = code && index ? index.dataset.week : '',
+    key = code + week;
+  if (!lightSheet || key === litNow) return;
+  litNow = key;
+  const inWeek = week ? `[data-week="${week}"] ` : '',
+    name = (w, no) => (/^\d{5}$/.test(no) ? `[data-week="${w}"] figcaption::after { content: "${code} ${no}" }` : '');
+  // The index each timetable has for this course goes beside its title
+  const names = week
+    ? name(week, index.dataset.no)
+    : [...document.querySelectorAll('figure[data-week]')].map((f) => name(f.dataset.week, (f.dataset.picks.match(new RegExp(code + ':(\\d{5})')) || [])[1])).join(' ');
   lightSheet.replaceSync(
-    /^[A-Z0-9]+$/.test(code) ? `[data-slot]:not([data-slot="${code}"]) { opacity: 0.2 !important } [data-slot="${code}"] { opacity: 1 !important; outline: 3px solid #142a57; outline-offset: -3px }` : '',
+    code
+      ? `${inWeek}[data-slot]:not([data-slot="${code}"]) { opacity: 0.2 !important } ${inWeek}[data-slot="${code}"] { opacity: 1 !important; outline: 3px solid #142a57; outline-offset: -3px; box-shadow: inset 0 0 0 4px #fff } ${names}`
+      : '',
   );
 }
-const courseAt = (el) => ((el && el.closest && el.closest('[data-course]')) || { dataset: {} }).dataset.course || '';
 if (lightSheet) {
-  document.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && lightUp(courseAt(e.target)));
-  document.documentElement.addEventListener('pointerleave', () => lightUp(''));
-  document.addEventListener('focusin', (e) => e.target.matches(':focus-visible') && lightUp(courseAt(e.target)));
-  document.addEventListener('focusout', () => lightUp(''));
-  addEventListener('hashchange', () => lightUp(''));
+  document.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && lightUp(e.target));
+  document.documentElement.addEventListener('pointerleave', () => lightUp(null));
+  document.addEventListener('focusin', (e) => e.target.matches(':focus-visible') && lightUp(e.target));
+  document.addEventListener('focusout', () => lightUp(null));
+  addEventListener('hashchange', () => lightUp(null));
 }
 
 function PictureButton({ onPicture, children, go }) {
