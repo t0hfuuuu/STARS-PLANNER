@@ -59,10 +59,11 @@ function orderWithRisk(courses, target) {
   return null;
 }
 
-// Goes through the timetables that need exactly this many moves.
-function* walkMoves(lists, moves, found, budget) {
+// Goes through the timetables that need exactly this many moves. cap is the most class hours allowed in one day.
+function* walkMoves(lists, moves, found, budget, cap = 99) {
   const { sorted, n, fits, start } = prepare(lists);
-  const picked = new Array(n);
+  const picked = new Array(n),
+    hours = [0, 0, 0, 0, 0, 0, 0];
   function* go(i, open, left) {
     if (i === n) {
       if (left) return;
@@ -81,7 +82,10 @@ function* walkMoves(lists, moves, found, budget) {
       for (let j = i + 1; j < n && ok; j++) ok = Boolean((next[j] = both(open[j], fits[i][k][j])));
       if (!ok) continue;
       picked[i] = choices[k];
-      yield* go(i + 1, next, left - choices[k].cost);
+      const day = choices[k].hours;
+      for (let d = 0; d < 7; d++) hours[d] += day[d];
+      if (cap > 98 || hours.every((h) => h < cap)) yield* go(i + 1, next, left - choices[k].cost);
+      for (let d = 0; d < 7; d++) hours[d] -= day[d];
       if (budget.left < 0) return;
     }
   }
@@ -263,6 +267,96 @@ function* findClosest(courses, planned, mode) {
   return worth.reverse();
 }
 
+// ---- Getting the week the student likes best ----
+
+// Finds the timetable that suits 'pack' or 'even' best, and the best ones that need fewer changes.
+// For each number of days in school (or hours on the busiest day) it looks for the fewest moves that get there.
+// Returns the best one first: { week, steps, moves, risky }.
+function* findFit(courses, mode) {
+  const staying = courses.filter((c) => !c.drop);
+  if (!staying.length) return courses.length ? [{ week: null, steps: orderSteps(courses, {}), moves: 0, risky: false }] : [];
+  const lists = staying.map((c) => [...(c.now && c.stay !== false ? [{ ...c.now, real: c.now, cost: 0 }] : []), ...c.others.map((x) => ({ ...x, real: x, cost: c.now ? 1 : 0 }))]);
+  if (lists.some((l) => !l.length)) return [];
+  const order = mode === 'pack' ? byPack : byEven,
+    byMoves = new Map(), // moves: the best weeks found with that many
+    seen = new Set();
+  const note = (week) => {
+    if (seen.has(week.id)) return;
+    seen.add(week.id);
+    const got = staying.map((c, i) => lists[i].find((x) => x.nos[0] === week.got[c.code])),
+      moves = got.reduce((sum, x) => sum + x.cost, 0);
+    if (!byMoves.has(moves)) byMoves.set(moves, []);
+    byMoves.get(moves).push({ got, week, moves });
+  };
+  // The very best weeks, whatever they take
+  const { groups } = yield* findBest(lists, mode);
+  if (!groups.length) return [];
+  for (const g of groups) for (const week of g.plans) note(week);
+  // Then the fewest moves for each level, from the best level to worse ones
+  const used = lists.flat().reduce((days, x) => days | x.campus, 0);
+  let fewest = staying.filter((c) => c.now && c.others.length).length + 1;
+  for (let level = groups[0].level; level < 15 && fewest > 0; level++) {
+    if (mode === 'pack' && level > 7) break;
+    const limits = [];
+    if (mode === 'pack') {
+      for (let days = 0; days < 128; days++) {
+        if (bitsIn(days) !== level || days & ~used) continue;
+        const only = lists.map((l) => l.filter((c) => (c.campus & ~days) === 0));
+        if (only.every((l) => l.length)) limits.push([only, 99]);
+      }
+    } else limits.push([lists, level + 0.5]);
+    for (let moves = 0; moves < fewest; moves++) {
+      let batch = [];
+      const budget = { left: 60000 };
+      for (const [only, cap] of limits) {
+        yield* walkMoves(only, moves, (got) => {
+          batch.push(measure(got));
+          if (batch.length > 600) batch = batch.sort(order).slice(0, 60);
+        }, budget, cap);
+        if (budget.left < 0) break;
+      }
+      if (!batch.length) continue;
+      batch.sort(order).slice(0, 60).forEach(note);
+      fewest = moves;
+    }
+  }
+  // And the best week for just a few moves, since less waiting can be worth it too
+  const canMove = staying.filter((c) => c.now && c.others.length).length;
+  for (let moves = 1; moves <= Math.min(4, canMove); moves++) {
+    let batch = [];
+    yield* walkMoves(lists, moves, (got) => {
+      batch.push(measure(got));
+      if (batch.length > 600) batch = batch.sort(order).slice(0, 60);
+    }, { left: 60000 });
+    batch.sort(order).slice(0, 60).forEach(note);
+  }
+  const ways = [];
+  let risky = null;
+  for (const moves of [...byMoves.keys()].sort((a, b) => a - b)) {
+    const list = byMoves.get(moves).sort((a, b) => order(a.week, b.week)).slice(0, 80);
+    let stop = null;
+    for (const { got, week } of list) {
+      yield;
+      const target = Object.fromEntries(got.map((x) => [x.code, x.real])),
+        steps = orderSteps(courses, target);
+      if (steps) {
+        ways.push({ week, steps, moves, risky: false });
+        break;
+      }
+      const stopped = !stop && orderWithStop(courses, target);
+      if (stopped) ways.push((stop = { week, steps: stopped, moves: moves + 1, risky: false }));
+      const risk = !stop && (!risky || order(week, risky.week) < 0) && orderWithRisk(courses, target);
+      if (risk) risky = { week, steps: risk, moves, risky: true };
+    }
+  }
+  if (!ways.length) return risky ? [risky] : [];
+  // Every extra change has to make the week clearly better
+  ways.sort((a, b) => a.steps.length - b.steps.length || order(a.week, b.week));
+  const worth = [];
+  for (const w of ways) if (!worth.length || worthIt(w.week, worth[worth.length - 1].week, mode)) worth.push(w);
+  return worth.reverse();
+}
+
 // Says what is in the way when nothing fits. keep lists the courses the student won't move.
 function whyNoChange(courses, blockedOut) {
   const staying = courses.filter((c) => !c.drop),
@@ -352,4 +446,4 @@ function matchRows(rows) {
   return { got, missed };
 }
 
-if (typeof module !== 'undefined') module.exports = { findChanges, findClosest, hoursOff, orderSteps, whyNoChange, readIndexes, matchRows };
+if (typeof module !== 'undefined') module.exports = { findChanges, findClosest, findFit, hoursOff, orderSteps, whyNoChange, readIndexes, matchRows };
