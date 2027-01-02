@@ -25,7 +25,7 @@ const blankState = () => ({
     // For add/drop: the indexes the student has now, what to do with each course, courses to add,
     // the timetable they chose to move to, and the steps already done. aim is 'plan' to get back to the locked plan
     // or 'own' for their own changes, goalFor says which plan the goal was picked for, orig is the plan before it was replaced, and skip has planned courses they left out.
-    moves: { semester: '', now: {}, how: {}, add: [], goal: null, goalFor: '', done: [], aim: 'plan', orig: null, skip: [] },
+    moves: { semester: '', now: {}, how: {}, add: [], goal: null, goalFor: '', done: [], aim: 'plan', orig: null, skip: [], prefs: null },
     saved: null, // Plan 1: { got: { SC2001: '10211' }, when }
     backups: [null, null], // Plans 2 and 3, in the same form
   },
@@ -67,8 +67,10 @@ const readMoves = (m) => ({
   how: textMap(m && m.how),
   add: (m && Array.isArray(m.add) ? m.add : []).filter((c) => /^[A-Z0-9]{6,7}$/.test(c)).slice(0, 10),
   goal: m && m.goal ? textMap(m.goal) : null,
-  goalFor: String((m && m.goalFor) || '').slice(0, 400),
-  aim: m && m.aim === 'own' ? 'own' : 'plan',
+  goalFor: String((m && m.goalFor) || '').slice(0, 900),
+  aim: m && ['own', 'fit'].includes(m.aim) ? m.aim : 'plan',
+  // Blocked times and week type changed on the add/drop page. null means the same as in Plan.
+  prefs: m && m.prefs && Array.isArray(m.prefs.blocked) ? { blocked: m.prefs.blocked.filter((b) => b && b.d >= 0 && b.d < 7 && b.s < b.e).slice(0, 30), mode: m.prefs.mode === 'even' ? 'even' : 'pack', skipOneOffs: m.prefs.skipOneOffs === true } : null,
   orig: m && m.orig ? textMap(m.orig) : null,
   skip: (m && Array.isArray(m.skip) ? m.skip : []).filter((c) => /^[A-Z0-9]{6,7}$/.test(c)).slice(0, 20),
   done: (m && Array.isArray(m.done) ? m.done : [])
